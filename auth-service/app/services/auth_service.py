@@ -1,30 +1,32 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from jose import jwt, JWTError
-from passlib.context import CryptContext
 from app.core.config import settings
-from app.core.exceptions import AuthEmailDuplicated, AuthInvalidCredentials, AuthTokenInvalid
+from app.core.exceptions import AuthTokenInvalid, AuthNotGsmStudent
+from app.clients import datagsm_client
 from app.repositories.user_repository import UserRepository
-from app.schemas.user import UserCreate, TokenResponse, UserResponse
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+from app.schemas.user import TokenResponse, UserResponse
 
 
 class AuthService:
     def __init__(self, db: Session):
         self.repo = UserRepository(db)
 
-    def signup(self, payload: UserCreate) -> UserResponse:
-        if self.repo.get_by_email(payload.email):
-            raise AuthEmailDuplicated()
-        password_hash = pwd_context.hash(payload.password)
-        user = self.repo.create(payload.email, password_hash, payload.nickname)
-        return UserResponse.model_validate(user)
+    async def oauth_callback(self, code: str, code_verifier: str) -> TokenResponse:
+        datagsm_access_token = await datagsm_client.exchange_code(code, code_verifier)
+        userinfo = await datagsm_client.get_userinfo(datagsm_access_token)
 
-    def login(self, email: str, password: str) -> TokenResponse:
-        user = self.repo.get_by_email(email)
-        if not user or not pwd_context.verify(password, user.password_hash):
-            raise AuthInvalidCredentials()
+        if not userinfo.get("isStudent"):
+            raise AuthNotGsmStudent()
+
+        datagsm_id = userinfo["id"]
+        email = userinfo["email"]
+        nickname = userinfo["student"]["name"]
+
+        user = self.repo.get_by_datagsm_id(datagsm_id)
+        if not user:
+            user = self.repo.create(datagsm_id=datagsm_id, email=email, nickname=nickname)
+
         access_token = self._create_token(user.user_id, minutes=settings.jwt_access_expire_minutes)
         refresh_token = self._create_token(user.user_id, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=refresh_token)

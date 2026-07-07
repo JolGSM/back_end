@@ -1,25 +1,43 @@
+import hashlib
+import base64
+import secrets
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.schemas.user import UserCreate, LoginRequest, TokenResponse, RefreshRequest, UserResponse
+from app.schemas.user import OAuthCallbackRequest, OAuthUrlResponse, TokenResponse, RefreshRequest
 from app.schemas.common import SuccessResponse
 from app.services.auth_service import AuthService
 from app.core.security import get_current_user
+from app.core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
-@router.post("/signup", response_model=SuccessResponse[UserResponse], status_code=201)
-def signup(payload: UserCreate, db: Session = Depends(get_db)):
-    service = AuthService(db)
-    result = service.signup(payload)
-    return SuccessResponse(data=result)
+@router.get("/oauth/url", response_model=SuccessResponse[OAuthUrlResponse])
+def get_oauth_url():
+    code_verifier = secrets.token_urlsafe(32)
+    code_challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(code_verifier.encode()).digest()
+    ).rstrip(b"=").decode()
+
+    params = urlencode({
+        "client_id": settings.datagsm_client_id,
+        "redirect_uri": settings.datagsm_redirect_uri,
+        "response_type": "code",
+        "state": secrets.token_urlsafe(32),
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+    })
+    url = f"{settings.datagsm_oauth_base_url}/v1/oauth/authorize?{params}"
+    return SuccessResponse(data=OAuthUrlResponse(url=url, code_verifier=code_verifier))
 
 
-@router.post("/login", response_model=SuccessResponse[TokenResponse])
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+@router.post("/oauth/callback", response_model=SuccessResponse[TokenResponse])
+async def oauth_callback(payload: OAuthCallbackRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
-    result = service.login(payload.email, payload.password)
+    result = await service.oauth_callback(payload.code, payload.code_verifier)
     return SuccessResponse(data=result)
 
 
