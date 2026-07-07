@@ -1,3 +1,4 @@
+from datetime import date as Date
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -20,11 +21,12 @@ def create_event(
 
 @router.get("", response_model=SuccessResponse[list[EventResponse]])
 def get_events(
+    date: Date | None = None,
     user_id: int = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     service = CalendarService(db)
-    result = service.get_events(user_id)
+    result = service.get_events(user_id, date)
     return SuccessResponse(data=result)
 
 @router.get("/{event_id}", response_model=SuccessResponse[EventResponse])
