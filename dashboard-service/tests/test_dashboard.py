@@ -95,3 +95,54 @@ def test_get_pattern_service_unavailable(client):
     body = res.json()
     assert body["success"] is False
     assert body["error"]["code"] == "DASHBOARD_SERVICE_UNAVAILABLE"
+
+
+def test_get_execution_rate_missing_target_date(client):
+    res = client.get("/dashboard/execution-rate")
+    assert res.status_code == 422
+
+
+def test_get_activity_stats_empty_sessions(client):
+    with patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=[]):
+        res = client.get("/dashboard/activity-stats")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["data"]["total_study_seconds"] == 0
+    assert body["data"]["session_count"] == 0
+    assert body["data"]["average_study_seconds"] == 0.0
+
+
+# --- DashboardService 단위 테스트 ---
+
+from datetime import date
+from app.services.dashboard_service import DashboardService
+
+
+def test_service_calculate_activity_stats_empty():
+    svc = DashboardService()
+    result = svc.calculate_activity_stats(1, [])
+    assert result.total_study_seconds == 0
+    assert result.session_count == 0
+    assert result.average_study_seconds == 0.0
+
+
+def test_service_calculate_activity_stats_averages():
+    svc = DashboardService()
+    sessions = [{"total_study_seconds": 100}, {"total_study_seconds": 200}]
+    result = svc.calculate_activity_stats(1, sessions)
+    assert result.total_study_seconds == 300
+    assert result.session_count == 2
+    assert result.average_study_seconds == 150.0
+
+
+def test_service_build_execution_rate_defaults():
+    svc = DashboardService()
+    result = svc.build_execution_rate(1, {})
+    assert result.date == date.today()
+    assert result.execution_rate == 0.0
+
+
+def test_service_extract_pattern_missing_key():
+    svc = DashboardService()
+    result = svc.extract_pattern(1, {})
+    assert result.pattern_summary == ""
