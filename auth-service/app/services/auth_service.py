@@ -12,8 +12,8 @@ class AuthService:
     def __init__(self, db: Session):
         self.repo = UserRepository(db)
 
-    async def oauth_callback(self, code: str) -> TokenResponse:
-        datagsm_access_token = await datagsm_client.exchange_code(code)
+    async def oauth_callback(self, code: str, code_verifier: str) -> TokenResponse:
+        datagsm_access_token = await datagsm_client.exchange_code(code, code_verifier)
         userinfo = await datagsm_client.get_userinfo(datagsm_access_token)
 
         if not userinfo.get("isStudent"):

@@ -53,21 +53,29 @@ MOCK_USERINFO = {
 }
 
 
+MOCK_CODE_VERIFIER = "test-code-verifier-value-that-is-long-enough-for-pkce"
+
+
 def test_get_oauth_url(client):
+    from urllib.parse import unquote
     res = client.get("/auth/oauth/url")
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
-    url = body["data"]["url"]
+    data = body["data"]
+    assert "code_verifier" in data
+    url = unquote(data["url"])
     assert "test-client-id" in url
     assert "http://localhost:3000/callback" in url
     assert "response_type=code" in url
+    assert "code_challenge=" in url
+    assert "code_challenge_method=S256" in url
 
 
 def test_oauth_callback_signup(client):
     with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="datagsm-token"), \
          patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=MOCK_USERINFO):
-        res = client.post("/auth/oauth/callback", json={"code": "auth-code"})
+        res = client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
@@ -78,8 +86,8 @@ def test_oauth_callback_signup(client):
 def test_oauth_callback_login_existing_user(client):
     with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="datagsm-token"), \
          patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=MOCK_USERINFO):
-        client.post("/auth/oauth/callback", json={"code": "auth-code"})
-        res = client.post("/auth/oauth/callback", json={"code": "auth-code"})
+        client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
+        res = client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
@@ -90,7 +98,7 @@ def test_oauth_callback_not_gsm_student(client):
     non_student_info = {**MOCK_USERINFO, "isStudent": False, "student": None}
     with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="datagsm-token"), \
          patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=non_student_info):
-        res = client.post("/auth/oauth/callback", json={"code": "auth-code"})
+        res = client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
     assert res.status_code == 403
     body = res.json()
     assert body["success"] is False
@@ -99,7 +107,7 @@ def test_oauth_callback_not_gsm_student(client):
 
 def test_oauth_callback_exchange_fail(client):
     with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, side_effect=AuthOAuthFailed()):
-        res = client.post("/auth/oauth/callback", json={"code": "bad-code"})
+        res = client.post("/auth/oauth/callback", json={"code": "bad-code", "code_verifier": MOCK_CODE_VERIFIER})
     assert res.status_code == 401
     body = res.json()
     assert body["success"] is False

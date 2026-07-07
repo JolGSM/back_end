@@ -1,3 +1,8 @@
+import hashlib
+import base64
+import secrets
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -12,20 +17,27 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 
 @router.get("/oauth/url", response_model=SuccessResponse[OAuthUrlResponse])
 def get_oauth_url():
-    url = (
-        f"{settings.datagsm_oauth_base_url}/v1/oauth/authorize"
-        f"?client_id={settings.datagsm_client_id}"
-        f"&redirect_uri={settings.datagsm_redirect_uri}"
-        f"&response_type=code"
-        f"&scope=self:read"
-    )
-    return SuccessResponse(data=OAuthUrlResponse(url=url))
+    code_verifier = secrets.token_urlsafe(32)
+    code_challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(code_verifier.encode()).digest()
+    ).rstrip(b"=").decode()
+
+    params = urlencode({
+        "client_id": settings.datagsm_client_id,
+        "redirect_uri": settings.datagsm_redirect_uri,
+        "response_type": "code",
+        "state": secrets.token_urlsafe(32),
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+    })
+    url = f"{settings.datagsm_oauth_base_url}/v1/oauth/authorize?{params}"
+    return SuccessResponse(data=OAuthUrlResponse(url=url, code_verifier=code_verifier))
 
 
 @router.post("/oauth/callback", response_model=SuccessResponse[TokenResponse])
 async def oauth_callback(payload: OAuthCallbackRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
-    result = await service.oauth_callback(payload.code)
+    result = await service.oauth_callback(payload.code, payload.code_verifier)
     return SuccessResponse(data=result)
 
 

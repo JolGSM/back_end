@@ -4,10 +4,12 @@ from pydantic import BaseModel
 
 class OAuthCallbackRequest(BaseModel):
     code: str
+    code_verifier: str
 
 
 class OAuthUrlResponse(BaseModel):
     url: str
+    code_verifier: str
 
 
 class TokenResponse(BaseModel):
