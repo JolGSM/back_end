@@ -1,23 +1,45 @@
-def test_create_event_success():
-    pass
+import os
 
-def test_create_event_fail_when_unauthenticated():
-    pass
+os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key")
+os.environ.setdefault("DATABASE_URL", "postgresql://placeholder:placeholder@localhost/test")
+os.environ.setdefault("AI_SERVICE_URL", "http://ai-service:8010")
 
-def test_get_events_success():
-    pass
+from unittest.mock import patch, MagicMock
+import pytest
+from datetime import datetime, timezone, date
+from fastapi.testclient import TestClient
 
-def test_update_event_success():
-    pass
+from app.main import app
+from app.core.security import get_current_user
+from app.db.session import get_db
+from app.models.calendar_event import CalendarEvent
 
-def test_update_event_fail_when_not_found():
-    pass
+NOW = datetime.now(timezone.utc)
+TODAY = date.today()
 
-def test_update_event_fail_when_forbidden():
-    pass
 
-def test_delete_event_success():
-    pass
+def make_event(**kwargs):
+    defaults = {
+        "event_id": 1,
+        "user_id": 1,
+        "title": "테스트 일정",
+        "description": None,
+        "start_at": NOW,
+        "end_at": NOW,
+        "created_at": NOW,
+        "updated_at": NOW,
+    }
+    defaults.update(kwargs)
+    event = MagicMock(spec=CalendarEvent)
+    for k, v in defaults.items():
+        setattr(event, k, v)
+    return event
 
-def test_delete_event_fail_when_not_found():
-    pass
+
+app.dependency_overrides[get_current_user] = lambda: 1
+app.dependency_overrides[get_db] = lambda: MagicMock()
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
