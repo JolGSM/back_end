@@ -43,3 +43,29 @@ app.dependency_overrides[get_db] = lambda: MagicMock()
 @pytest.fixture
 def client():
     return TestClient(app)
+
+def test_create_event_success(client):
+    event = make_event()
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.create.return_value = event
+        res = client.post("/calendar/events", json={
+            "title": "테스트 일정",
+            "start_at": NOW.isoformat(),
+            "end_at": NOW.isoformat(),
+        })
+    assert res.status_code == 201
+    body = res.json()
+    assert body["success"] is True
+    assert body["data"]["title"] == "테스트 일정"
+
+
+def test_create_event_fail_when_unauthenticated():
+    app.dependency_overrides.pop(get_current_user, None)
+    client = TestClient(app)
+    res = client.post("/calendar/events", json={
+        "title": "테스트 일정",
+        "start_at": NOW.isoformat(),
+        "end_at": NOW.isoformat(),
+    })
+    app.dependency_overrides[get_current_user] = lambda: 1
+    assert res.status_code == 403
