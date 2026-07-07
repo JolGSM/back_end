@@ -91,3 +91,37 @@ def test_get_events_with_date_filter(client):
     body = res.json()
     assert body["success"] is True
     assert len(body["data"]) == 1
+
+
+def test_update_event_success(client):
+    event = make_event()
+    updated = make_event(title="수정된 일정")
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = event
+        MockRepo.return_value.update.return_value = updated
+        res = client.patch("/calendar/events/1", json={"title": "수정된 일정"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert body["data"]["title"] == "수정된 일정"
+
+
+def test_update_event_fail_when_not_found(client):
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = None
+        res = client.patch("/calendar/events/999", json={"title": "없는 일정"})
+    assert res.status_code == 404
+    body = res.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "CALENDAR_EVENT_NOT_FOUND"
+
+
+def test_update_event_fail_when_forbidden(client):
+    event = make_event(user_id=999)
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = event
+        res = client.patch("/calendar/events/1", json={"title": "남의 일정"})
+    assert res.status_code == 403
+    body = res.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "CALENDAR_FORBIDDEN"
