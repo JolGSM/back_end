@@ -24,13 +24,14 @@ services:
       - auth-db
 
   auth-db:
-    image: postgres:16
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: auth_db
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: auth_db
     volumes:
-      - auth_db_data:/var/lib/postgresql/data
+      - auth_db_data:/var/lib/mysql
 
   calendar-service:
     build: ./calendar-service
@@ -41,13 +42,14 @@ services:
       - calendar-db
 
   calendar-db:
-    image: postgres:16
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: calendar_db
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: calendar_db
     volumes:
-      - calendar_db_data:/var/lib/postgresql/data
+      - calendar_db_data:/var/lib/mysql
 
   session-service:
     build: ./session-service
@@ -59,13 +61,14 @@ services:
       - rabbitmq
 
   session-db:
-    image: postgres:16
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: session_db
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: session_db
     volumes:
-      - session_db_data:/var/lib/postgresql/data
+      - session_db_data:/var/lib/mysql
 
   execution-service:
     build: ./execution-service
@@ -88,13 +91,14 @@ services:
       - block-db
 
   block-db:
-    image: postgres:16
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: block_db
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: block_db
     volumes:
-      - block_db_data:/var/lib/postgresql/data
+      - block_db_data:/var/lib/mysql
 
   room-service:
     build: ./room-service
@@ -105,13 +109,14 @@ services:
       - room-db
 
   room-db:
-    image: postgres:16
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: room_db
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: room_db
     volumes:
-      - room_db_data:/var/lib/postgresql/data
+      - room_db_data:/var/lib/mysql
 
   rabbitmq:
     image: rabbitmq:3.13-management
