@@ -29,6 +29,7 @@ Thumbs.db
 claude.md
 code-conventions.md
 API.md
+.claude/settings.local.json
 
 # Test DB
 *.db

@@ -2,7 +2,11 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test.db")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-for-testing")
+os.environ.setdefault("DATAGSM_CLIENT_ID", "test-client-id")
+os.environ.setdefault("DATAGSM_CLIENT_SECRET", "test-client-secret")
+os.environ.setdefault("DATAGSM_REDIRECT_URI", "http://localhost:3000/callback")
 
+from unittest.mock import patch, AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -11,6 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from app.main import app
 from app.db.base import Base
 from app.db.session import get_db
+from app.core.exceptions import AuthOAuthFailed
 
 SQLITE_URL = "sqlite:///./test.db"
 engine = create_engine(SQLITE_URL, connect_args={"check_same_thread": False})
@@ -40,38 +45,37 @@ def client():
     return TestClient(app)
 
 
-SIGNUP_PAYLOAD = {
-    "email": "test@example.com",
-    "password": "password123",
-    "nickname": "테스터",
+MOCK_USERINFO = {
+    "id": 99,
+    "email": "test@gsm.hs.kr",
+    "isStudent": True,
+    "student": {"name": "홍길동"},
 }
 
 
-def test_signup_success(client):
-    res = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
-    assert res.status_code == 201
+MOCK_CODE_VERIFIER = "test-code-verifier-value-that-is-long-enough-for-pkce"
+
+
+def test_get_oauth_url(client):
+    from urllib.parse import unquote
+    res = client.get("/auth/oauth/url")
+    assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
-    assert body["data"]["email"] == SIGNUP_PAYLOAD["email"]
-    assert body["data"]["nickname"] == SIGNUP_PAYLOAD["nickname"]
-    assert "user_id" in body["data"]
+    data = body["data"]
+    assert "code_verifier" in data
+    url = unquote(data["url"])
+    assert "test-client-id" in url
+    assert "http://localhost:3000/callback" in url
+    assert "response_type=code" in url
+    assert "code_challenge=" in url
+    assert "code_challenge_method=S256" in url
 
 
-def test_signup_fail_when_email_duplicated(client):
-    client.post("/auth/signup", json=SIGNUP_PAYLOAD)
-    res = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
-    assert res.status_code == 409
-    body = res.json()
-    assert body["success"] is False
-    assert body["error"]["code"] == "AUTH_EMAIL_DUPLICATED"
-
-
-def test_login_success(client):
-    client.post("/auth/signup", json=SIGNUP_PAYLOAD)
-    res = client.post(
-        "/auth/login",
-        json={"email": SIGNUP_PAYLOAD["email"], "password": SIGNUP_PAYLOAD["password"]},
-    )
+def test_oauth_callback_signup(client):
+    with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="datagsm-token"), \
+         patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=MOCK_USERINFO):
+        res = client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
@@ -79,26 +83,46 @@ def test_login_success(client):
     assert "refresh_token" in body["data"]
 
 
-def test_login_fail_when_invalid_credentials(client):
-    client.post("/auth/signup", json=SIGNUP_PAYLOAD)
-    res = client.post(
-        "/auth/login",
-        json={"email": SIGNUP_PAYLOAD["email"], "password": "wrong-password"},
-    )
+def test_oauth_callback_login_existing_user(client):
+    with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="datagsm-token"), \
+         patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=MOCK_USERINFO):
+        client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
+        res = client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert "access_token" in body["data"]
+
+
+def test_oauth_callback_not_gsm_student(client):
+    non_student_info = {**MOCK_USERINFO, "isStudent": False, "student": None}
+    with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="datagsm-token"), \
+         patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=non_student_info):
+        res = client.post("/auth/oauth/callback", json={"code": "auth-code", "code_verifier": MOCK_CODE_VERIFIER})
+    assert res.status_code == 403
+    body = res.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "AUTH_NOT_GSM_STUDENT"
+
+
+def test_oauth_callback_exchange_fail(client):
+    with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, side_effect=AuthOAuthFailed()):
+        res = client.post("/auth/oauth/callback", json={"code": "bad-code", "code_verifier": MOCK_CODE_VERIFIER})
     assert res.status_code == 401
     body = res.json()
     assert body["success"] is False
-    assert body["error"]["code"] == "AUTH_INVALID_CREDENTIALS"
+    assert body["error"]["code"] == "AUTH_OAUTH_FAILED"
 
 
 def test_refresh_success(client):
-    client.post("/auth/signup", json=SIGNUP_PAYLOAD)
-    login_res = client.post(
-        "/auth/login",
-        json={"email": SIGNUP_PAYLOAD["email"], "password": SIGNUP_PAYLOAD["password"]},
-    )
-    refresh_token = login_res.json()["data"]["refresh_token"]
+    from datetime import datetime, timedelta, timezone
+    from jose import jwt
 
+    refresh_token = jwt.encode(
+        {"user_id": 1, "exp": datetime.now(timezone.utc) + timedelta(days=7)},
+        "test-secret-key-for-testing",
+        algorithm="HS256",
+    )
     res = client.post("/auth/refresh", json={"refresh_token": refresh_token})
     assert res.status_code == 200
     body = res.json()
