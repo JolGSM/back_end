@@ -125,3 +125,23 @@ def test_update_event_fail_when_forbidden(client):
     body = res.json()
     assert body["success"] is False
     assert body["error"]["code"] == "CALENDAR_FORBIDDEN"
+
+
+def test_delete_event_success(client):
+    event = make_event()
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = event
+        res = client.delete("/calendar/events/1")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+
+
+def test_delete_event_fail_when_not_found(client):
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = None
+        res = client.delete("/calendar/events/999")
+    assert res.status_code == 404
+    body = res.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "CALENDAR_EVENT_NOT_FOUND"
