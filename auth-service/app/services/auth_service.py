@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
-from jose import jwt
+from jose import jwt, JWTError
 from passlib.context import CryptContext
 from app.core.config import settings
 from app.core.exceptions import AuthEmailDuplicated, AuthInvalidCredentials, AuthTokenInvalid
@@ -8,6 +8,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreate, TokenResponse, UserResponse
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
 
 class AuthService:
     def __init__(self, db: Session):
@@ -32,7 +33,7 @@ class AuthService:
         try:
             payload = jwt.decode(refresh_token, settings.jwt_secret_key, algorithms=["HS256"])
             user_id = payload["user_id"]
-        except Exception:
+        except JWTError:
             raise AuthTokenInvalid()
         access_token = self._create_token(user_id, minutes=settings.jwt_access_expire_minutes)
         new_refresh_token = self._create_token(user_id, days=settings.jwt_refresh_expire_days)
@@ -43,5 +44,5 @@ class AuthService:
         return jwt.encode(
             {"user_id": user_id, "exp": expire},
             settings.jwt_secret_key,
-            algorithm="HS256"
+            algorithm="HS256",
         )
