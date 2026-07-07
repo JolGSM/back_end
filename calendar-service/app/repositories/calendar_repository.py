@@ -1,3 +1,5 @@
+from datetime import date as Date
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.models.calendar_event import CalendarEvent
 
@@ -10,6 +12,17 @@ class CalendarRepository:
 
     def get_by_user(self, user_id: int) -> list[CalendarEvent]:
         return self.db.query(CalendarEvent).filter(CalendarEvent.user_id == user_id).all()
+
+    def get_by_user_and_date(self, user_id: int, target_date: Date) -> list[CalendarEvent]:
+        # start_at의 날짜 부분만 추출해서 target_date와 비교
+        return (
+            self.db.query(CalendarEvent)
+            .filter(
+                CalendarEvent.user_id == user_id,
+                func.date(CalendarEvent.start_at) == target_date,
+            )
+            .all()
+        )
 
     def create(self, user_id: int, title: str, description: str | None, start_at, end_at) -> CalendarEvent:
         event = CalendarEvent(
