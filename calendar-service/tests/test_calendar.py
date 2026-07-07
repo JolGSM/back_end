@@ -69,3 +69,25 @@ def test_create_event_fail_when_unauthenticated():
     })
     app.dependency_overrides[get_current_user] = lambda: 1
     assert res.status_code == 403
+
+
+def test_get_events_success(client):
+    events = [make_event(event_id=1), make_event(event_id=2, title="두번째 일정")]
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_user.return_value = events
+        res = client.get("/calendar/events")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert len(body["data"]) == 2
+
+
+def test_get_events_with_date_filter(client):
+    events = [make_event()]
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_user_and_date.return_value = events
+        res = client.get(f"/calendar/events?date={TODAY.isoformat()}")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert len(body["data"]) == 1
