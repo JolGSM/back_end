@@ -30,6 +30,7 @@ claude.md
 code-conventions.md
 API.md
 .claude/settings.local.json
+table.md
 
 # Test DB
 *.db

@@ -1,3 +1,4 @@
+from datetime import date as Date
 from sqlalchemy.orm import Session
 from app.core.exceptions import CalendarEventNotFound, CalendarForbidden
 from app.repositories.calendar_repository import CalendarRepository
@@ -17,8 +18,11 @@ class CalendarService:
         )
         return EventResponse.model_validate(event)
 
-    def get_events(self, user_id: int) -> list[EventResponse]:
-        events = self.repo.get_by_user(user_id)
+    def get_events(self, user_id: int, target_date: Date | None = None) -> list[EventResponse]:
+        if target_date:
+            events = self.repo.get_by_user_and_date(user_id, target_date)
+        else:
+            events = self.repo.get_by_user(user_id)
         return [EventResponse.model_validate(e) for e in events]
 
     def get_event(self, user_id: int, event_id: int) -> EventResponse:

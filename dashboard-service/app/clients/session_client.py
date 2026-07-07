@@ -3,7 +3,7 @@ from app.core.config import settings
 from app.core.exceptions import DashboardServiceUnavailable
 
 
-async def get_sessions(user_id: int, token: str) -> list[dict]:
+async def get_sessions(token: str) -> list[dict]:
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(

@@ -25,7 +25,7 @@ async def get_activity_stats(
     user_id: int = Depends(get_current_user),
     token: str = Depends(get_raw_token),
 ):
-    sessions = await session_client.get_sessions(user_id, token)
+    sessions = await session_client.get_sessions(token)
     result = dashboard_service.calculate_activity_stats(user_id, sessions)
     return SuccessResponse(data=result)
 
