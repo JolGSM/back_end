@@ -1,0 +1,39 @@
+from datetime import datetime
+from sqlalchemy.orm import Session as DBSession
+from app.models.session import Session
+
+class SessionRepository:
+    def __init__(self, db: DBSession):
+        self.db = db
+
+    def get_by_id(self, session_id: int) -> Session | None:
+        return self.db.query(Session).filter(Session.session_id == session_id).first()
+
+    def get_in_progress(self, user_id: int) -> Session | None:
+        return self.db.query(Session).filter(
+            Session.user_id == user_id,
+            Session.status == "in_progress"
+        ).first()
+
+    def get_paused(self, user_id: int) -> Session | None:
+        return self.db.query(Session).filter(
+            Session.user_id == user_id,
+            Session.status == "paused"
+        ).first()
+
+    def get_by_user(self, user_id: int) -> list[Session]:
+        return self.db.query(Session).filter(Session.user_id == user_id).all()
+
+    def create(self, user_id: int, started_at: datetime) -> Session:
+        session = Session(user_id=user_id, started_at=started_at, status="in_progress")
+        self.db.add(session)
+        self.db.commit()
+        self.db.refresh(session)
+        return session
+
+    def update(self, session: Session, **kwargs) -> Session:
+        for key, value in kwargs.items():
+            setattr(session, key, value)
+        self.db.commit()
+        self.db.refresh(session)
+        return session

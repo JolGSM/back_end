@@ -1,0 +1,130 @@
+version: "3.9"
+
+services:
+  gateway:
+    build: ./gateway
+    ports:
+      - "8000:8000"
+    env_file: ./gateway/.env
+    depends_on:
+      - auth-service
+      - calendar-service
+      - session-service
+      - execution-service
+      - dashboard-service
+      - block-service
+      - room-service
+
+  auth-service:
+    build: ./auth-service
+    ports:
+      - "8001:8001"
+    env_file: ./auth-service/.env
+    depends_on:
+      - auth-db
+
+  auth-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: auth_db
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+
+  calendar-service:
+    build: ./calendar-service
+    ports:
+      - "8002:8002"
+    env_file: ./calendar-service/.env
+    depends_on:
+      - calendar-db
+
+  calendar-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: calendar_db
+    volumes:
+      - calendar_db_data:/var/lib/postgresql/data
+
+  session-service:
+    build: ./session-service
+    ports:
+      - "8003:8003"
+    env_file: ./session-service/.env
+    depends_on:
+      - session-db
+      - rabbitmq
+
+  session-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: session_db
+    volumes:
+      - session_db_data:/var/lib/postgresql/data
+
+  execution-service:
+    build: ./execution-service
+    ports:
+      - "8004:8004"
+    env_file: ./execution-service/.env
+
+  dashboard-service:
+    build: ./dashboard-service
+    ports:
+      - "8005:8005"
+    env_file: ./dashboard-service/.env
+
+  block-service:
+    build: ./block-service
+    ports:
+      - "8006:8006"
+    env_file: ./block-service/.env
+    depends_on:
+      - block-db
+
+  block-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: block_db
+    volumes:
+      - block_db_data:/var/lib/postgresql/data
+
+  room-service:
+    build: ./room-service
+    ports:
+      - "8007:8007"
+    env_file: ./room-service/.env
+    depends_on:
+      - room-db
+
+  room-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: room_db
+    volumes:
+      - room_db_data:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+volumes:
+  auth_db_data:
+  calendar_db_data:
+  session_db_data:
+  block_db_data:
+  room_db_data:
