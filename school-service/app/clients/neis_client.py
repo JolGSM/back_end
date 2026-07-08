@@ -1,4 +1,5 @@
 import re
+import json
 import httpx
 from datetime import date
 from app.core.config import settings
@@ -25,6 +26,16 @@ def _common_params() -> dict:
     }
 
 
+def _semester(target_date: date) -> tuple[str, str]:
+    month = target_date.month
+    if month <= 2:
+        return str(target_date.year - 1), "2"
+    elif month <= 8:
+        return str(target_date.year), "1"
+    else:
+        return str(target_date.year), "2"
+
+
 async def fetch_meals(target_date: date) -> list[dict]:
     params = {**_common_params(), "MLSV_YMD": _to_neis_date(target_date)}
     try:
@@ -32,7 +43,7 @@ async def fetch_meals(target_date: date) -> list[dict]:
             response = await client.get(f"{NEIS_BASE}/mealServiceDietInfo", params=params)
             response.raise_for_status()
             data = response.json()
-    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError):
+    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError, json.JSONDecodeError):
         raise SchoolNeisApiError()
 
     if "RESULT" in data:
@@ -59,10 +70,10 @@ async def fetch_meals(target_date: date) -> list[dict]:
 
 
 async def fetch_timetable(target_date: date, grade: int, class_nm: int) -> list[dict]:
-    sem = "1" if target_date.month <= 7 else "2"
+    ay, sem = _semester(target_date)
     params = {
         **_common_params(),
-        "AY": str(target_date.year),
+        "AY": ay,
         "SEM": sem,
         "ALL_TI_YMD": _to_neis_date(target_date),
         "GRADE": str(grade),
@@ -73,7 +84,7 @@ async def fetch_timetable(target_date: date, grade: int, class_nm: int) -> list[
             response = await client.get(f"{NEIS_BASE}/hisTimetable", params=params)
             response.raise_for_status()
             data = response.json()
-    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError):
+    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError, json.JSONDecodeError):
         raise SchoolNeisApiError()
 
     if "RESULT" in data:

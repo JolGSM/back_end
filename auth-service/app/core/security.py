@@ -12,5 +12,5 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
         return payload["user_id"]
-    except JWTError:
+    except (JWTError, KeyError):
         raise AuthTokenInvalid()

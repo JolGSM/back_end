@@ -6,7 +6,7 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str
     neis_api_key: str
-    neis_atpt_ofcdc_sc_code: str = "J10"
+    neis_atpt_ofcdc_sc_code: str = "F10"
     neis_sd_schul_code: str
 
 
