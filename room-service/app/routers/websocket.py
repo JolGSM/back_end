@@ -8,6 +8,9 @@ from app.repositories.room_repository import RoomRepository
 
 router = APIRouter()
 
+# user_id → list of WebSocket connections (global notification channel)
+user_connections: Dict[int, List[WebSocket]] = {}
+
 
 class ConnectionManager:
     def __init__(self):
@@ -31,6 +34,9 @@ class ConnectionManager:
         if room_id not in self._rooms:
             self._rooms[room_id] = []
         self._rooms[room_id].append((websocket, user_id, nickname))
+        if user_id not in user_connections:
+            user_connections[user_id] = []
+        user_connections[user_id].append(websocket)
         await self.broadcast(room_id, {
             "type": "room:user_joined",
             "room_id": room_id,
@@ -43,6 +49,10 @@ class ConnectionManager:
             for i, (ws, uid, _) in enumerate(self._rooms[room_id]):
                 if ws is websocket:
                     self._rooms[room_id].pop(i)
+                    if uid in user_connections:
+                        user_connections[uid] = [w for w in user_connections[uid] if w is not websocket]
+                        if not user_connections[uid]:
+                            del user_connections[uid]
                     return uid
         return None
 

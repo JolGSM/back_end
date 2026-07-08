@@ -1,6 +1,9 @@
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from app.models.room import Room
 from app.models.message import Message
+from app.models.room_invite import RoomInvite
+
 
 class RoomRepository:
     def __init__(self, db: Session):
@@ -12,8 +15,8 @@ class RoomRepository:
     def get_all_active(self) -> list[Room]:
         return self.db.query(Room).filter(Room.is_active == True).all()
 
-    def create(self, owner_id: int, name: str) -> Room:
-        room = Room(owner_id=owner_id, name=name)
+    def create(self, owner_id: int, name: str, is_private: bool, password_hash: str | None) -> Room:
+        room = Room(owner_id=owner_id, name=name, is_private=is_private, password_hash=password_hash)
         self.db.add(room)
         self.db.commit()
         self.db.refresh(room)
@@ -32,3 +35,29 @@ class RoomRepository:
     def deactivate(self, room: Room) -> None:
         room.is_active = False
         self.db.commit()
+
+    def create_invite(self, room_id: int, room_name: str, inviter_id: int,
+                      invitee_id: int, inviter_nickname: str) -> RoomInvite:
+        invite = RoomInvite(
+            room_id=room_id,
+            room_name=room_name,
+            inviter_id=inviter_id,
+            invitee_id=invitee_id,
+            inviter_nickname=inviter_nickname,
+        )
+        self.db.add(invite)
+        self.db.commit()
+        self.db.refresh(invite)
+        return invite
+
+    def get_pending_invites(self, invitee_id: int) -> list[RoomInvite]:
+        now = datetime.now(timezone.utc)
+        return (
+            self.db.query(RoomInvite)
+            .filter(
+                RoomInvite.invitee_id == invitee_id,
+                RoomInvite.status == "pending",
+                RoomInvite.expires_at > now,
+            )
+            .all()
+        )

@@ -16,6 +16,7 @@ services:
       - room-service
       - school-service
       - ai-service
+      - user-service
 
   auth-service:
     build: ./auth-service
@@ -126,6 +127,24 @@ services:
       - "8008:8008"
     env_file: ./school-service/.env
 
+  user-service:
+    build: ./user-service
+    ports:
+      - "8009:8009"
+    env_file: ./user-service/.env
+    depends_on:
+      - user-db
+
+  user-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: user_db
+    volumes:
+      - user_db_data:/var/lib/mysql
+
   ai-service:
     build: ./ai-service
     ports:
@@ -159,4 +178,5 @@ volumes:
   session_db_data:
   block_db_data:
   room_db_data:
+  user_db_data:
   ai_db_data:
