@@ -13,6 +13,7 @@ ROUTE_MAP = {
     "/dashboard": settings.dashboard_service_url,
     "/block-rules": settings.block_service_url,
     "/rooms": settings.room_service_url,
+    "/school": settings.school_service_url,
 }
 
 def resolve_upstream(path: str) -> str | None:
