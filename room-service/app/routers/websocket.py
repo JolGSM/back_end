@@ -1,6 +1,8 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, Query
+from jose import jwt, JWTError
 from sqlalchemy.orm import Session
 from typing import Dict, List
+from app.core.config import settings
 from app.db.session import get_db
 from app.repositories.room_repository import RoomRepository
 
@@ -27,7 +29,19 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 @router.websocket("/rooms/{room_id}/ws")
-async def websocket_endpoint(websocket: WebSocket, room_id: int, db: Session = Depends(get_db)):
+async def websocket_endpoint(
+    websocket: WebSocket,
+    room_id: int,
+    token: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
+        user_id = payload["user_id"]
+    except JWTError:
+        await websocket.close(code=1008)
+        return
+
     await manager.connect(room_id, websocket)
     repo = RoomRepository(db)
     try:
@@ -35,7 +49,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: int, db: Session = D
             data = await websocket.receive_json()
             event_type = data.get("type")
             if event_type == "chat:send":
-                user_id = data.get("user_id")
                 content = data.get("content")
                 repo.save_message(room_id, user_id, content)
                 await manager.broadcast(room_id, {
