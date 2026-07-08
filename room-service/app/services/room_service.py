@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from app.core.exceptions import RoomNotFound
 from app.repositories.room_repository import RoomRepository
-from app.schemas.room import RoomCreate, RoomResponse, MessageResponse, JoinResponse
+from app.schemas.room import RoomCreate, RoomResponse, RoomListItemResponse, ParticipantPreview, MessageResponse, JoinResponse
 from app.clients import video_client
 
 class RoomService:
@@ -12,9 +12,22 @@ class RoomService:
         room = self.repo.create(owner_id, payload.name)
         return RoomResponse.model_validate(room)
 
-    def get_rooms(self) -> list[RoomResponse]:
+    def get_rooms(self) -> list[RoomListItemResponse]:
+        from app.routers.websocket import manager
         rooms = self.repo.get_all_active()
-        return [RoomResponse.model_validate(r) for r in rooms]
+        result = []
+        for r in rooms:
+            previews = [ParticipantPreview(**p) for p in manager.get_participants(r.room_id)[:5]]
+            result.append(RoomListItemResponse(
+                room_id=r.room_id,
+                owner_id=r.owner_id,
+                name=r.name,
+                is_active=r.is_active,
+                created_at=r.created_at,
+                participant_count=manager.get_participant_count(r.room_id),
+                participants_preview=previews,
+            ))
+        return result
 
     def get_room(self, room_id: int) -> RoomResponse:
         room = self.repo.get_by_id(room_id)

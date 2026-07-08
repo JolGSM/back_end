@@ -1,10 +1,12 @@
-from datetime import date
+import asyncio
+from datetime import date, timedelta
 from fastapi import APIRouter, Depends, Query
 from app.core.security import get_current_user, get_raw_token
-from app.schemas.dashboard import ExecutionRateResponse, ActivityStatsResponse, PatternResponse
+from app.schemas.dashboard import ExecutionRateResponse, ActivityStatsResponse, PatternResponse, WeeklyReportResponse
 from app.schemas.common import SuccessResponse
 from app.services.dashboard_service import dashboard_service
 from app.clients import execution_client, session_client, ai_client
+from app.core.exceptions import DashboardServiceUnavailable
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
@@ -37,4 +39,43 @@ async def get_pattern(
 ):
     cv_data = await ai_client.get_cv_summary(user_id, token)
     result = dashboard_service.extract_pattern(user_id, cv_data)
+    return SuccessResponse(data=result)
+
+
+@router.get("/weekly-report", response_model=SuccessResponse[WeeklyReportResponse])
+async def get_weekly_report(
+    start_date: date = Query(default=None),
+    user_id: int = Depends(get_current_user),
+    token: str = Depends(get_raw_token),
+):
+    if start_date is None:
+        today = date.today()
+        start_date = today - timedelta(days=today.weekday())
+
+    sessions = await session_client.get_sessions(token)
+
+    async def safe_exec_rate(d: date) -> tuple[str, float]:
+        try:
+            data = await execution_client.get_execution_rate(str(d), token)
+            return str(d), float(data.get("execution_rate", 0.0))
+        except DashboardServiceUnavailable:
+            return str(d), 0.0
+
+    results = await asyncio.gather(*[
+        safe_exec_rate(start_date + timedelta(days=i)) for i in range(7)
+    ])
+    daily_exec = dict(results)
+
+    drowsy_count = 0
+    distraction_count = 0
+    try:
+        cv_data = await ai_client.get_cv_summary(user_id, token)
+        drowsy_count = cv_data.get("drowsy_count", 0)
+        distraction_count = cv_data.get("distraction_count", 0)
+    except DashboardServiceUnavailable:
+        pass
+
+    result = dashboard_service.calculate_weekly_report(
+        user_id, sessions, start_date, daily_exec, drowsy_count, distraction_count
+    )
     return SuccessResponse(data=result)

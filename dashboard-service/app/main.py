@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.exceptions import JolGsmException
 from app.routers.dashboard import router as dashboard_router
+from app.routers.streaks import router as streaks_router
+from app.routers.badges import router as badges_router
 
 
 @asynccontextmanager
@@ -31,3 +33,5 @@ def handle_jolgsm_exception(request: Request, exc: JolGsmException):
 
 
 app.include_router(dashboard_router)
+app.include_router(streaks_router)
+app.include_router(badges_router)

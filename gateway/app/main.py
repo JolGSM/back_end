@@ -11,6 +11,8 @@ ROUTE_MAP = {
     "/sessions": settings.session_service_url,
     "/executions": settings.execution_service_url,
     "/dashboard": settings.dashboard_service_url,
+    "/streaks": settings.dashboard_service_url,
+    "/badges": settings.dashboard_service_url,
     "/block-rules": settings.block_service_url,
     "/rooms": settings.room_service_url,
     "/school": settings.school_service_url,

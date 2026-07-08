@@ -1,34 +1,58 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, Query
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
-from typing import Dict, List
+from typing import Dict, List, Tuple
 from app.core.config import settings
 from app.db.session import get_db
 from app.repositories.room_repository import RoomRepository
 
 router = APIRouter()
 
+
 class ConnectionManager:
     def __init__(self):
-        self.active_connections: Dict[int, List[WebSocket]] = {}
+        # room_id -> list of (WebSocket, user_id, nickname)
+        self._rooms: Dict[int, List[Tuple[WebSocket, int, str]]] = {}
 
-    async def connect(self, room_id: int, websocket: WebSocket):
+    def get_participant_count(self, room_id: int) -> int:
+        return len(self._rooms.get(room_id, []))
+
+    def get_participants(self, room_id: int) -> list[dict]:
+        return [
+            {"user_id": uid, "nickname": nick}
+            for _, uid, nick in self._rooms.get(room_id, [])
+        ]
+
+    def is_empty(self, room_id: int) -> bool:
+        return len(self._rooms.get(room_id, [])) == 0
+
+    async def connect(self, room_id: int, websocket: WebSocket, user_id: int, nickname: str):
         await websocket.accept()
-        if room_id not in self.active_connections:
-            self.active_connections[room_id] = []
-        self.active_connections[room_id].append(websocket)
+        if room_id not in self._rooms:
+            self._rooms[room_id] = []
+        self._rooms[room_id].append((websocket, user_id, nickname))
+        await self.broadcast(room_id, {
+            "type": "room:user_joined",
+            "room_id": room_id,
+            "user_id": user_id,
+            "nickname": nickname,
+        })
 
-    def disconnect(self, room_id: int, websocket: WebSocket):
-        if room_id in self.active_connections:
-            connections = self.active_connections[room_id]
-            if websocket in connections:
-                connections.remove(websocket)
+    def disconnect(self, room_id: int, websocket: WebSocket) -> int | None:
+        if room_id in self._rooms:
+            for i, (ws, uid, _) in enumerate(self._rooms[room_id]):
+                if ws is websocket:
+                    self._rooms[room_id].pop(i)
+                    return uid
+        return None
 
     async def broadcast(self, room_id: int, message: dict):
-        for connection in self.active_connections.get(room_id, []):
-            await connection.send_json(message)
+        for ws, _, _ in self._rooms.get(room_id, []):
+            await ws.send_json(message)
+
 
 manager = ConnectionManager()
+
 
 @router.websocket("/rooms/{room_id}/ws")
 async def websocket_endpoint(
@@ -40,17 +64,17 @@ async def websocket_endpoint(
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
         user_id = payload["user_id"]
-    except JWTError:
+        nickname = payload.get("nickname", f"user_{user_id}")
+    except (JWTError, KeyError):
         await websocket.close(code=1008)
         return
 
-    await manager.connect(room_id, websocket)
+    await manager.connect(room_id, websocket, user_id, nickname)
     repo = RoomRepository(db)
     try:
         while True:
             data = await websocket.receive_json()
-            event_type = data.get("type")
-            if event_type == "chat:send":
+            if data.get("type") == "chat:send":
                 content = data.get("content")
                 repo.save_message(room_id, user_id, content)
                 await manager.broadcast(room_id, {
@@ -64,4 +88,13 @@ async def websocket_endpoint(
         await manager.broadcast(room_id, {
             "type": "room:user_left",
             "room_id": room_id,
+            "user_id": user_id,
         })
+        if manager.is_empty(room_id):
+            room = repo.get_by_id(room_id)
+            if room:
+                repo.deactivate(room)
+            await manager.broadcast(room_id, {
+                "type": "room:deleted",
+                "room_id": room_id,
+            })

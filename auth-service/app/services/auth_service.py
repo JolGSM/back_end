@@ -27,7 +27,7 @@ class AuthService:
         if not user:
             user = self.repo.create(datagsm_id=datagsm_id, email=email, nickname=nickname)
 
-        access_token = self._create_token(user.user_id, minutes=settings.jwt_access_expire_minutes)
+        access_token = self._create_token(user.user_id, nickname=nickname, minutes=settings.jwt_access_expire_minutes)
         refresh_token = self._create_token(user.user_id, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
@@ -35,16 +35,16 @@ class AuthService:
         try:
             payload = jwt.decode(refresh_token, settings.jwt_secret_key, algorithms=["HS256"])
             user_id = payload["user_id"]
-        except JWTError:
+            nickname = payload.get("nickname", "")
+        except (JWTError, KeyError):
             raise AuthTokenInvalid()
-        access_token = self._create_token(user_id, minutes=settings.jwt_access_expire_minutes)
+        access_token = self._create_token(user_id, nickname=nickname, minutes=settings.jwt_access_expire_minutes)
         new_refresh_token = self._create_token(user_id, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=new_refresh_token)
 
-    def _create_token(self, user_id: int, minutes: int = 0, days: int = 0) -> str:
+    def _create_token(self, user_id: int, nickname: str = "", minutes: int = 0, days: int = 0) -> str:
         expire = datetime.now(timezone.utc) + timedelta(minutes=minutes, days=days)
-        return jwt.encode(
-            {"user_id": user_id, "exp": expire},
-            settings.jwt_secret_key,
-            algorithm="HS256",
-        )
+        payload: dict = {"user_id": user_id, "exp": expire}
+        if nickname:
+            payload["nickname"] = nickname
+        return jwt.encode(payload, settings.jwt_secret_key, algorithm="HS256")
