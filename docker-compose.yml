@@ -15,6 +15,7 @@ services:
       - block-service
       - room-service
       - school-service
+      - ai-service
 
   auth-service:
     build: ./auth-service
@@ -125,6 +126,24 @@ services:
       - "8008:8008"
     env_file: ./school-service/.env
 
+  ai-service:
+    build: ./ai-service
+    ports:
+      - "8010:8010"
+    env_file: ./ai-service/.env
+    depends_on:
+      - ai-db
+
+  ai-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: ai_db
+    volumes:
+      - ai_db_data:/var/lib/mysql
+
   rabbitmq:
     image: rabbitmq:3.13-management
     ports:
@@ -140,3 +159,4 @@ volumes:
   session_db_data:
   block_db_data:
   room_db_data:
+  ai_db_data:
