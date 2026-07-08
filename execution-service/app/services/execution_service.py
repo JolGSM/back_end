@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 class ExecutionService:
     def calculate_execution_rate(
@@ -12,7 +12,7 @@ class ExecutionService:
         completed_count = len([
             s for s in sessions
             if s.get("status") == "ended"
-            and s.get("started_at", "")[:10] == str(target_date)
+            and self._to_date(s.get("started_at")) == target_date
         ])
         execution_rate = (completed_count / planned_count * 100) if planned_count > 0 else 0.0
         return {
@@ -22,3 +22,11 @@ class ExecutionService:
             "completed_count": completed_count,
             "execution_rate": round(execution_rate, 2),
         }
+
+    def _to_date(self, value: str | None) -> date | None:
+        if not value:
+            return None
+        dt = datetime.fromisoformat(value)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt.date()

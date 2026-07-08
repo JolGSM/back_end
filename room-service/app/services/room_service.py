@@ -1,7 +1,8 @@
 from sqlalchemy.orm import Session
 from app.core.exceptions import RoomNotFound
 from app.repositories.room_repository import RoomRepository
-from app.schemas.room import RoomCreate, RoomResponse, MessageResponse
+from app.schemas.room import RoomCreate, RoomResponse, MessageResponse, JoinResponse
+from app.clients import video_client
 
 class RoomService:
     def __init__(self, db: Session):
@@ -27,3 +28,10 @@ class RoomService:
             raise RoomNotFound()
         messages = self.repo.get_messages(room_id)
         return [MessageResponse.model_validate(m) for m in messages]
+
+    async def join_room(self, room_id: int) -> JoinResponse:
+        room = self.repo.get_by_id(room_id)
+        if not room:
+            raise RoomNotFound()
+        result = await video_client.create_video_token(room.name)
+        return JoinResponse(join_token=result["token"])

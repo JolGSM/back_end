@@ -72,3 +72,36 @@ def test_get_execution_rate_default_date(client):
     assert res.status_code == 200
     from datetime import date
     assert res.json()["data"]["date"] == str(date.today())
+
+
+# --- ExecutionService 단위 테스트 ---
+
+from datetime import date
+from app.services.execution_service import ExecutionService
+
+
+def test_service_filters_by_date():
+    svc = ExecutionService()
+    sessions = [
+        {"status": "ended", "started_at": "2026-07-08T09:00:00"},
+        {"status": "ended", "started_at": "2026-07-07T23:00:00"},  # 다른 날짜
+    ]
+    result = svc.calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
+    assert result["completed_count"] == 1
+
+
+def test_service_filters_with_timezone():
+    svc = ExecutionService()
+    sessions = [
+        {"status": "ended", "started_at": "2026-07-08T09:00:00+00:00"},
+        {"status": "ended", "started_at": "2026-07-08T00:00:00+09:00"},  # UTC 기준 2026-07-07
+    ]
+    result = svc.calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
+    assert result["completed_count"] == 1
+
+
+def test_service_missing_started_at():
+    svc = ExecutionService()
+    sessions = [{"status": "ended"}]  # started_at 없음
+    result = svc.calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
+    assert result["completed_count"] == 0
