@@ -43,7 +43,7 @@ async def oauth_callback(payload: OAuthCallbackRequest, db: Session = Depends(ge
 
 @router.post("/logout", response_model=SuccessResponse[dict])
 def logout(user_id: int = Depends(get_current_user)):
-    return SuccessResponse(data={"message": "로그아웃 되었습니다."})
+    return SuccessResponse(data={})
 
 
 @router.post("/refresh", response_model=SuccessResponse[TokenResponse])

@@ -10,16 +10,16 @@ router = APIRouter(prefix="/executions", tags=["Executions"])
 
 @router.get("", response_model=SuccessResponse[ExecutionResponse])
 async def get_execution_rate(
-    target_date: date_cls = Query(default=None),
+    date: date_cls = Query(default=None),
     user_id: int = Depends(get_current_user),
     token: str = Depends(get_raw_token),
 ):
-    if target_date is None:
-        target_date = date_cls.today()
+    if date is None:
+        date = date_cls.today()
 
-    events = await calendar_client.get_events_by_date(str(target_date), token)
+    events = await calendar_client.get_events_by_date(str(date), token)
     sessions = await session_client.get_sessions(token)
 
     service = ExecutionService()
-    result = service.calculate_execution_rate(user_id, target_date, events, sessions)
+    result = service.calculate_execution_rate(user_id, date, events, sessions)
     return SuccessResponse(data=ExecutionResponse(**result))
