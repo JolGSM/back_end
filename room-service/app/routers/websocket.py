@@ -1,5 +1,8 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
+from sqlalchemy.orm import Session
 from typing import Dict, List
+from app.db.session import get_db
+from app.repositories.room_repository import RoomRepository
 
 router = APIRouter()
 
@@ -24,18 +27,22 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 @router.websocket("/rooms/{room_id}/ws")
-async def websocket_endpoint(websocket: WebSocket, room_id: int):
+async def websocket_endpoint(websocket: WebSocket, room_id: int, db: Session = Depends(get_db)):
     await manager.connect(room_id, websocket)
+    repo = RoomRepository(db)
     try:
         while True:
             data = await websocket.receive_json()
             event_type = data.get("type")
             if event_type == "chat:send":
+                user_id = data.get("user_id")
+                content = data.get("content")
+                repo.save_message(room_id, user_id, content)
                 await manager.broadcast(room_id, {
                     "type": "chat:receive",
                     "room_id": room_id,
-                    "user_id": data.get("user_id"),
-                    "content": data.get("content"),
+                    "user_id": user_id,
+                    "content": content,
                 })
     except WebSocketDisconnect:
         manager.disconnect(room_id, websocket)
