@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.core.security import get_current_user
-from app.schemas.room import RoomCreate, RoomResponse, MessageResponse
+from app.schemas.room import RoomCreate, RoomResponse, MessageResponse, JoinResponse
 from app.schemas.common import SuccessResponse
 from app.services.room_service import RoomService
 
@@ -45,4 +45,14 @@ def get_messages(
 ):
     service = RoomService(db)
     result = service.get_messages(room_id)
+    return SuccessResponse(data=result)
+
+@router.post("/{room_id}/join", response_model=SuccessResponse[JoinResponse])
+async def join_room(
+    room_id: int,
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    service = RoomService(db)
+    result = await service.join_room(room_id)
     return SuccessResponse(data=result)
