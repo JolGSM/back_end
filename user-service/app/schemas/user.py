@@ -22,6 +22,7 @@ class OtherProfileResponse(BaseModel):
 
 class ProfileUpdate(BaseModel):
     nickname: str | None = None
+    profile_image_url: str | None = None
     status_message: str | None = None
 
 

@@ -73,7 +73,7 @@ async def join_room(
     db: Session = Depends(get_db),
 ):
     service = RoomService(db)
-    result = await service.join_room(room_id, payload.password)
+    result = await service.join_room(room_id, user_id, payload.password)
     return SuccessResponse(data=result)
 
 

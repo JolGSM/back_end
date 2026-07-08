@@ -24,6 +24,7 @@ def make_room(**kwargs):
         "room_id": 1,
         "owner_id": 1,
         "name": "테스트 방",
+        "is_private": False,
         "is_active": True,
         "created_at": NOW,
     }
@@ -67,6 +68,13 @@ def test_create_room_success(client):
     body = res.json()
     assert body["success"] is True
     assert body["data"]["name"] == "테스트 방"
+    assert body["data"]["is_private"] is False
+
+
+def test_create_private_room_without_password_fail(client):
+    res = client.post("/rooms", json={"name": "비공개 방", "is_private": True})
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "ROOM_PASSWORD_REQUIRED"
 
 
 def test_get_rooms_success(client):
@@ -120,11 +128,34 @@ def test_join_room_success(client):
          patch("app.services.room_service.video_client.create_video_token",
                new_callable=AsyncMock, return_value={"token": "test-join-token"}):
         MockRepo.return_value.get_by_id.return_value = room
+        MockRepo.return_value.has_valid_invite.return_value = False
         res = client.post("/rooms/1/join")
-    assert res.status_code == 200
+    assert res.status_code == 201
     body = res.json()
     assert body["success"] is True
     assert body["data"]["join_token"] == "test-join-token"
+
+
+def test_join_private_room_without_password_fail(client):
+    room = make_room(is_private=True, password_hash="$2b$12$hash")
+    with patch("app.services.room_service.RoomRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = room
+        MockRepo.return_value.has_valid_invite.return_value = False
+        res = client.post("/rooms/1/join")
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "ROOM_PASSWORD_REQUIRED"
+
+
+def test_join_private_room_with_invite_bypass(client):
+    room = make_room(is_private=True, password_hash="$2b$12$hash")
+    with patch("app.services.room_service.RoomRepository") as MockRepo, \
+         patch("app.services.room_service.video_client.create_video_token",
+               new_callable=AsyncMock, return_value={"token": "bypass-token"}):
+        MockRepo.return_value.get_by_id.return_value = room
+        MockRepo.return_value.has_valid_invite.return_value = True
+        res = client.post("/rooms/1/join")
+    assert res.status_code == 201
+    assert res.json()["data"]["join_token"] == "bypass-token"
 
 
 def test_join_room_fail_when_not_found(client):

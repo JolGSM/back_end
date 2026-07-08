@@ -70,12 +70,21 @@ class UserRepository:
         return self.db.query(FriendRequest).filter(FriendRequest.request_id == request_id).first()
 
     def has_pending_request(self, requester_id: int, target_user_id: int) -> bool:
+        from sqlalchemy import or_, and_
         return (
             self.db.query(FriendRequest)
             .filter(
-                FriendRequest.requester_id == requester_id,
-                FriendRequest.target_user_id == target_user_id,
                 FriendRequest.status == "pending",
+                or_(
+                    and_(
+                        FriendRequest.requester_id == requester_id,
+                        FriendRequest.target_user_id == target_user_id,
+                    ),
+                    and_(
+                        FriendRequest.requester_id == target_user_id,
+                        FriendRequest.target_user_id == requester_id,
+                    ),
+                ),
             )
             .first()
         ) is not None
