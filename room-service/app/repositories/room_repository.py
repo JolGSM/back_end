@@ -28,3 +28,7 @@ class RoomRepository:
         self.db.commit()
         self.db.refresh(message)
         return message
+
+    def deactivate(self, room: Room) -> None:
+        room.is_active = False
+        self.db.commit()

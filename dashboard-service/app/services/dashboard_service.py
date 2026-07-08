@@ -1,5 +1,14 @@
-from datetime import date
-from app.schemas.dashboard import ExecutionRateResponse, ActivityStatsResponse, PatternResponse
+from datetime import date, datetime, timedelta
+from app.schemas.dashboard import (
+    ExecutionRateResponse, ActivityStatsResponse, PatternResponse,
+    StreakResponse, BadgeResponse, DailySummary, WeeklyReportResponse,
+)
+
+_BADGES_META = [
+    (1, "첫 걸음", "첫 세션 완료"),
+    (2, "일주일 개근", "7일 연속 세션 완료"),
+    (3, "50시간 돌파", "누적 공부 시간 50시간 달성"),
+]
 
 
 class DashboardService:
@@ -25,6 +34,122 @@ class DashboardService:
         return PatternResponse(
             user_id=user_id,
             pattern_summary=cv_data.get("pattern_summary", ""),
+        )
+
+    def calculate_streak(self, user_id: int, sessions: list[dict]) -> StreakResponse:
+        ended_dates = sorted(set(
+            date.fromisoformat(s["ended_at"][:10])
+            for s in sessions
+            if s.get("status") == "ended" and s.get("ended_at")
+        ), reverse=True)
+
+        if not ended_dates:
+            return StreakResponse(user_id=user_id, current_streak=0, longest_streak=0, last_session_date=None)
+
+        today = date.today()
+        current = 0
+        if ended_dates[0] >= today - timedelta(days=1):
+            current = 1
+            for i in range(1, len(ended_dates)):
+                if (ended_dates[i - 1] - ended_dates[i]).days == 1:
+                    current += 1
+                else:
+                    break
+
+        longest = 1
+        run = 1
+        for i in range(1, len(ended_dates)):
+            if (ended_dates[i - 1] - ended_dates[i]).days == 1:
+                run += 1
+                longest = max(longest, run)
+            else:
+                run = 1
+
+        return StreakResponse(
+            user_id=user_id,
+            current_streak=current,
+            longest_streak=longest,
+            last_session_date=ended_dates[0],
+        )
+
+    def calculate_badges(self, user_id: int, sessions: list[dict]) -> list[BadgeResponse]:
+        ended = sorted(
+            [s for s in sessions if s.get("status") == "ended" and s.get("ended_at")],
+            key=lambda s: s["ended_at"],
+        )
+        total_seconds = sum(s.get("total_study_seconds", 0) for s in ended)
+        streak = self.calculate_streak(user_id, sessions)
+
+        results = []
+
+        # 첫 걸음
+        if ended:
+            achieved_at = datetime.fromisoformat(ended[0]["ended_at"].replace("Z", "+00:00"))
+            results.append(BadgeResponse(badge_id=1, name="첫 걸음", description="첫 세션 완료",
+                                         achieved=True, achieved_at=achieved_at))
+        else:
+            results.append(BadgeResponse(badge_id=1, name="첫 걸음", description="첫 세션 완료",
+                                         achieved=False, achieved_at=None))
+
+        # 일주일 개근
+        results.append(BadgeResponse(badge_id=2, name="일주일 개근", description="7일 연속 세션 완료",
+                                     achieved=streak.longest_streak >= 7, achieved_at=None))
+
+        # 50시간 돌파
+        results.append(BadgeResponse(badge_id=3, name="50시간 돌파", description="누적 공부 시간 50시간 달성",
+                                     achieved=total_seconds >= 50 * 3600, achieved_at=None))
+
+        return results
+
+    def calculate_weekly_report(
+        self,
+        user_id: int,
+        sessions: list[dict],
+        start_date: date,
+        daily_exec: dict[str, float],
+        drowsy_count: int,
+        distraction_count: int,
+    ) -> WeeklyReportResponse:
+        end_date = start_date + timedelta(days=6)
+
+        week_sessions = [
+            s for s in sessions
+            if s.get("ended_at") and start_date <= date.fromisoformat(s["ended_at"][:10]) <= end_date
+        ]
+        total_seconds = sum(s.get("total_study_seconds", 0) for s in week_sessions)
+        session_count = len(week_sessions)
+
+        daily_study: dict[str, int] = {}
+        for s in week_sessions:
+            d = s["ended_at"][:10]
+            daily_study[d] = daily_study.get(d, 0) + s.get("total_study_seconds", 0)
+
+        daily_summary = []
+        exec_rates = []
+        for i in range(7):
+            d = start_date + timedelta(days=i)
+            d_str = str(d)
+            exec_rate = daily_exec.get(d_str, 0.0)
+            exec_rates.append(exec_rate)
+            daily_summary.append(DailySummary(
+                date=d,
+                study_seconds=daily_study.get(d_str, 0),
+                execution_rate=exec_rate,
+            ))
+
+        avg_exec = round(sum(exec_rates) / len(exec_rates), 1) if exec_rates else 0.0
+        streak = self.calculate_streak(user_id, sessions)
+
+        return WeeklyReportResponse(
+            start_date=start_date,
+            end_date=end_date,
+            total_study_seconds=total_seconds,
+            session_count=session_count,
+            average_execution_rate=avg_exec,
+            current_streak=streak.current_streak,
+            drowsy_count=drowsy_count,
+            distraction_count=distraction_count,
+            daily_summary=daily_summary,
         )
 
 
