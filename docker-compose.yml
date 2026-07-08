@@ -14,6 +14,7 @@ services:
       - dashboard-service
       - block-service
       - room-service
+      - school-service
 
   auth-service:
     build: ./auth-service
@@ -117,6 +118,12 @@ services:
       MYSQL_DATABASE: room_db
     volumes:
       - room_db_data:/var/lib/mysql
+
+  school-service:
+    build: ./school-service
+    ports:
+      - "8008:8008"
+    env_file: ./school-service/.env
 
   rabbitmq:
     image: rabbitmq:3.13-management
