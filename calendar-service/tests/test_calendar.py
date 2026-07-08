@@ -6,7 +6,7 @@ os.environ.setdefault("AI_SERVICE_URL", "http://ai-service:8010")
 
 from unittest.mock import patch, MagicMock
 import pytest
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -15,6 +15,7 @@ from app.db.session import get_db
 from app.models.calendar_event import CalendarEvent
 
 NOW = datetime.now(timezone.utc)
+NOW_PLUS_1H = NOW + timedelta(hours=1)
 TODAY = date.today()
 
 
@@ -51,7 +52,7 @@ def test_create_event_success(client):
         res = client.post("/calendar/events", json={
             "title": "테스트 일정",
             "start_at": NOW.isoformat(),
-            "end_at": NOW.isoformat(),
+            "end_at": NOW_PLUS_1H.isoformat(),
         })
     assert res.status_code == 201
     body = res.json()

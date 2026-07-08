@@ -20,7 +20,9 @@ class ConnectionManager:
 
     def disconnect(self, room_id: int, websocket: WebSocket):
         if room_id in self.active_connections:
-            self.active_connections[room_id].remove(websocket)
+            connections = self.active_connections[room_id]
+            if websocket in connections:
+                connections.remove(websocket)
 
     async def broadcast(self, room_id: int, message: dict):
         for connection in self.active_connections.get(room_id, []):

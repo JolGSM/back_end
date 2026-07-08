@@ -84,20 +84,22 @@ class SessionService:
         try:
             import pika
             connection = pika.BlockingConnection(pika.URLParameters(settings.rabbitmq_url))
-            channel = connection.channel()
-            channel.queue_declare(queue="session.ended")
-            channel.basic_publish(
-                exchange="",
-                routing_key="session.ended",
-                body=json.dumps({
-                    "user_id": session.user_id,
-                    "session_id": session.session_id,
-                    "total_study_seconds": session.total_study_seconds,
-                    "started_at": session.started_at.isoformat(),
-                    "ended_at": session.ended_at.isoformat(),
-                    "event_timestamp": datetime.now(timezone.utc).isoformat(),
-                })
-            )
-            connection.close()
+            try:
+                channel = connection.channel()
+                channel.queue_declare(queue="session.ended")
+                channel.basic_publish(
+                    exchange="",
+                    routing_key="session.ended",
+                    body=json.dumps({
+                        "user_id": session.user_id,
+                        "session_id": session.session_id,
+                        "total_study_seconds": session.total_study_seconds,
+                        "started_at": session.started_at.isoformat(),
+                        "ended_at": session.ended_at.isoformat(),
+                        "event_timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                )
+            finally:
+                connection.close()
         except Exception:
             pass
