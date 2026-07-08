@@ -20,7 +20,6 @@ class RoomService:
 
     def create_room(self, owner_id: int, payload: RoomCreate) -> RoomResponse:
         if payload.is_private and not payload.password:
-            from app.core.exceptions import RoomPasswordRequired
             raise RoomPasswordRequired()
         password_hash = pwd_context.hash(payload.password) if payload.password else None
         room = self.repo.create(owner_id, payload.name, payload.is_private, password_hash)
@@ -57,15 +56,16 @@ class RoomService:
         messages = self.repo.get_messages(room_id)
         return [MessageResponse.model_validate(m) for m in messages]
 
-    async def join_room(self, room_id: int, password: str | None) -> JoinResponse:
+    async def join_room(self, room_id: int, user_id: int, password: str | None) -> JoinResponse:
         room = self.repo.get_by_id(room_id)
         if not room:
             raise RoomNotFound()
         if room.is_private:
-            if not password:
-                raise RoomPasswordRequired()
-            if not pwd_context.verify(password, room.password_hash):
-                raise RoomInvalidPassword()
+            if not self.repo.has_valid_invite(room_id, user_id):
+                if not password:
+                    raise RoomPasswordRequired()
+                if not pwd_context.verify(password, room.password_hash):
+                    raise RoomInvalidPassword()
         result = await video_client.create_video_token(room.name)
         return JoinResponse(join_token=result["token"])
 

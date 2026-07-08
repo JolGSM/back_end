@@ -50,6 +50,19 @@ class RoomRepository:
         self.db.refresh(invite)
         return invite
 
+    def has_valid_invite(self, room_id: int, invitee_id: int) -> bool:
+        now = datetime.now(timezone.utc)
+        return (
+            self.db.query(RoomInvite)
+            .filter(
+                RoomInvite.room_id == room_id,
+                RoomInvite.invitee_id == invitee_id,
+                RoomInvite.status == "pending",
+                RoomInvite.expires_at > now,
+            )
+            .first()
+        ) is not None
+
     def get_pending_invites(self, invitee_id: int) -> list[RoomInvite]:
         now = datetime.now(timezone.utc)
         return (
