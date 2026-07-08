@@ -23,3 +23,6 @@ class MessageResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class JoinResponse(BaseModel):
+    join_token: str
