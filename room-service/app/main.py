@@ -6,6 +6,7 @@ from app.db.base import Base
 from app.db.session import engine
 from app.models.room import Room  # noqa: F401
 from app.models.message import Message  # noqa: F401
+from app.models.room_invite import RoomInvite  # noqa: F401
 from app.routers.rooms import router as rooms_router
 from app.routers.websocket import router as ws_router
 

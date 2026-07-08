@@ -17,6 +17,8 @@ ROUTE_MAP = {
     "/rooms": settings.room_service_url,
     "/school": settings.school_service_url,
     "/ai": settings.ai_service_url,
+    "/users": settings.user_service_url,
+    "/friends": settings.user_service_url,
 }
 
 def resolve_upstream(path: str) -> str | None:

@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     room_service_url: str = "http://room-service:8007"
     school_service_url: str = "http://school-service:8008"
     ai_service_url: str = "http://ai-service:8010"
+    user_service_url: str = "http://user-service:8009"
 
     class Config:
         env_file = ".env"
