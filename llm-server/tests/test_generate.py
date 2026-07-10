@@ -20,7 +20,7 @@ def client():
 
 def test_generate_schedule_success(client):
     mock_content = {"summary": "일정 요약", "suggestions": ["오전에 집중하세요"]}
-    with patch("app.services.generate_service.generate", new_callable=AsyncMock, return_value=mock_content):
+    with patch("app.services.llm_service.generate", new_callable=AsyncMock, return_value=mock_content):
         res = client.post("/llm/generate", json={
             "feedback_type": "schedule",
             "context": {"calendar_events": [{"title": "수학", "start_at": "2026-07-10T09:00:00", "end_at": "2026-07-10T11:00:00"}]},
@@ -33,7 +33,7 @@ def test_generate_schedule_success(client):
 
 def test_generate_session_success(client):
     mock_content = {"summary": "세션 요약", "analysis": "집중도 분석", "advice": "조언"}
-    with patch("app.services.generate_service.generate", new_callable=AsyncMock, return_value=mock_content):
+    with patch("app.services.llm_service.generate", new_callable=AsyncMock, return_value=mock_content):
         res = client.post("/llm/generate", json={
             "feedback_type": "session",
             "context": {
@@ -50,7 +50,7 @@ def test_generate_session_success(client):
 
 def test_generate_daily_success(client):
     mock_content = {"execution_summary": "달성 요약", "pattern_analysis": "패턴", "tomorrow_suggestion": "내일 제안"}
-    with patch("app.services.generate_service.generate", new_callable=AsyncMock, return_value=mock_content):
+    with patch("app.services.llm_service.generate", new_callable=AsyncMock, return_value=mock_content):
         res = client.post("/llm/generate", json={
             "feedback_type": "daily",
             "context": {

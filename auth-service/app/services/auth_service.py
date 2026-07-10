@@ -5,7 +5,7 @@ from app.core.config import settings
 from app.core.exceptions import AuthTokenInvalid, AuthNotGsmStudent
 from app.clients import datagsm_client
 from app.repositories.user_repository import UserRepository
-from app.schemas.user import TokenResponse, UserResponse
+from app.schemas.user import TokenResponse
 
 
 class AuthService:

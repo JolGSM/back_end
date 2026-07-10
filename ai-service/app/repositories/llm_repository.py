@@ -15,7 +15,7 @@ class LlmRepository:
             feedback_type=feedback_type,
             ref_date=ref_date,
             ref_session_id=ref_session_id,
-            status="done",
+            status="completed",
             content=json.dumps(content, ensure_ascii=False),
         )
         self.db.add(fb)

@@ -12,7 +12,7 @@ class LlmFeedback(Base):
     feedback_type: Mapped[str] = mapped_column(String(20), nullable=False)  # schedule | session | daily
     ref_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     ref_session_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="done")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="completed")
     content: Mapped[str] = mapped_column(Text, nullable=False)  # JSON
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

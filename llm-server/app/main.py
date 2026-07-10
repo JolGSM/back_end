@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from app.core.exceptions import JolGsmException
-from app.routers.generate import router as generate_router
+from app.routers.llm import router as llm_router
 
 app = FastAPI(title="JolGSM LLM Server")
 
@@ -14,4 +14,4 @@ def handle_jolgsm_exception(request: Request, exc: JolGsmException):
     )
 
 
-app.include_router(generate_router)
+app.include_router(llm_router)
