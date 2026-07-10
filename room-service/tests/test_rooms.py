@@ -26,6 +26,7 @@ def make_room(**kwargs):
         "name": "테스트 방",
         "is_private": False,
         "is_active": True,
+        "participant_count": 0,
         "created_at": NOW,
     }
     defaults.update(kwargs)
@@ -166,3 +167,12 @@ def test_join_room_fail_when_not_found(client):
     body = res.json()
     assert body["success"] is False
     assert body["error"]["code"] == "ROOM_NOT_FOUND"
+
+
+def test_join_room_when_full_fail(client):
+    room = make_room(participant_count=9)
+    with patch("app.services.room_service.RoomRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = room
+        res = client.post("/rooms/1/join")
+    assert res.status_code == 409
+    assert res.json()["error"]["code"] == "ROOM_FULL"

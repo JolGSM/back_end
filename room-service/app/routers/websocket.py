@@ -79,8 +79,19 @@ async def websocket_endpoint(
         await websocket.close(code=1008)
         return
 
-    await manager.connect(room_id, websocket, user_id, nickname)
     repo = RoomRepository(db)
+
+    # SELECT FOR UPDATE: 동시 접속 시 9명 초과 차단
+    room = repo.get_for_update(room_id)
+    if not room or not room.is_active:
+        await websocket.close(code=1008)
+        return
+    if room.participant_count >= 9:
+        await websocket.close(code=4003)  # 4003: ROOM_FULL
+        return
+    repo.increment_participant_count(room)  # commit → 락 해제
+
+    await manager.connect(room_id, websocket, user_id, nickname)
     try:
         while True:
             data = await websocket.receive_json()
@@ -95,6 +106,7 @@ async def websocket_endpoint(
                 })
     except WebSocketDisconnect:
         manager.disconnect(room_id, websocket)
+        repo.decrement_participant_count(room_id)
         await manager.broadcast(room_id, {
             "type": "room:user_left",
             "room_id": room_id,

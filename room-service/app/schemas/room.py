@@ -19,6 +19,7 @@ class RoomResponse(BaseModel):
     name: str
     is_private: bool
     is_active: bool
+    participant_count: int
     created_at: datetime
 
     class Config:

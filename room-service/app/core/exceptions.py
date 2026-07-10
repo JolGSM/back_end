@@ -66,3 +66,12 @@ class RoomInviteNotParticipant(JolGsmException):
             message="방에 참여 중인 사용자만 초대할 수 있습니다.",
             status_code=403,
         )
+
+
+class RoomFull(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="ROOM_FULL",
+            message="방이 가득 찼습니다. (최대 9명)",
+            status_code=409,
+        )

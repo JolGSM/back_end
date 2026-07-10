@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session as DBSession
 from app.core.exceptions import JolGsmException
 from app.db.base import Base
 from app.db.session import engine
@@ -14,6 +15,10 @@ from app.routers.websocket import router as ws_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # 재시작 시 모든 WS 연결이 끊기므로 participant_count를 0으로 초기화
+    with DBSession(engine) as db:
+        db.query(Room).update({"participant_count": 0})
+        db.commit()
     yield
 
 
