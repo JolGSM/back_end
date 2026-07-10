@@ -1,9 +1,10 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, model_validator
 
 
 class CvEventCreate(BaseModel):
-    event_type: str  # "drowsy" | "distraction"
+    event_type: Literal["drowsy", "distraction"]
     start_time: datetime
     end_time: datetime
 

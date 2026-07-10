@@ -2,7 +2,6 @@ import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key")
 os.environ.setdefault("DATABASE_URL", "mysql+pymysql://placeholder:placeholder@localhost/test")
-os.environ.setdefault("AI_SERVICE_URL", "http://ai-service:8010")
 
 from unittest.mock import patch, MagicMock
 import pytest

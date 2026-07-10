@@ -131,7 +131,7 @@ def test_schedule_feedback_success(client):
     fb = make_feedback(feedback_type="schedule",
                        content='{"summary": "일정 요약", "suggestions": ["제안"]}')
     with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=[]), \
-         patch("app.clients.ai_client.generate", new_callable=AsyncMock,
+         patch("app.clients.ai_client.request_generate", new_callable=AsyncMock,
                return_value={"summary": "일정 요약", "suggestions": ["제안"]}), \
          patch("app.services.llm_service.LlmRepository") as MockRepo:
         MockRepo.return_value.create.return_value = fb
@@ -148,8 +148,7 @@ def test_session_feedback_cached(client):
     )
     with patch("app.clients.session_client.get_session", new_callable=AsyncMock,
                return_value={"session_id": 10, "total_study_seconds": 3600}), \
-         patch("app.services.llm_service.LlmRepository") as MockRepo, \
-         patch("app.services.llm_service.CvRepository") as MockCvRepo:
+         patch("app.services.llm_service.LlmRepository") as MockRepo:
         MockRepo.return_value.get_by_session.return_value = fb
         res = client.get("/ai/llm/feedback/session/10")
     assert res.status_code == 200
@@ -165,7 +164,7 @@ def test_daily_feedback_success(client):
     with patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=[]), \
          patch("app.clients.execution_client.get_execution_rate", new_callable=AsyncMock,
                return_value={"planned_count": 3, "completed_count": 2, "execution_rate": 66.7}), \
-         patch("app.clients.ai_client.generate", new_callable=AsyncMock,
+         patch("app.clients.ai_client.request_generate", new_callable=AsyncMock,
                return_value={"execution_summary": "요약", "pattern_analysis": "패턴", "tomorrow_suggestion": "제안"}), \
          patch("app.services.llm_service.LlmRepository") as MockRepo:
         MockRepo.return_value.create.return_value = fb

@@ -104,7 +104,9 @@ async def websocket_endpoint(
                     "user_id": user_id,
                     "content": content,
                 })
-    except WebSocketDisconnect:
+    except Exception:
+        pass
+    finally:
         manager.disconnect(room_id, websocket)
         repo.decrement_participant_count(room_id)
         await manager.broadcast(room_id, {

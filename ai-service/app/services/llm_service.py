@@ -15,7 +15,7 @@ class LlmService:
     async def generate_schedule_feedback(
         self, user_id: int, target_date: date, events: list[dict], token: str
     ) -> FeedbackResponse:
-        content = await ai_client.generate("schedule", {"calendar_events": events}, token)
+        content = await ai_client.request_generate("schedule", {"calendar_events": events}, token)
         fb = self.llm_repo.create(user_id, "schedule", content, ref_date=target_date)
         return self._to_response(fb)
 
@@ -35,14 +35,14 @@ class LlmService:
             "distraction_count": len(distraction),
             "total_distraction_seconds": sum(e.duration_seconds for e in distraction),
         }
-        content = await ai_client.generate("session", {"session": session, "cv_summary": cv_summary}, token)
+        content = await ai_client.request_generate("session", {"session": session, "cv_summary": cv_summary}, token)
         fb = self.llm_repo.create(user_id, "session", content, ref_session_id=session_id)
         return self._to_response(fb)
 
     async def generate_daily_feedback(
         self, user_id: int, target_date: date, sessions: list[dict], execution: dict, token: str
     ) -> FeedbackResponse:
-        content = await ai_client.generate("daily", {"sessions": sessions, "execution": execution}, token)
+        content = await ai_client.request_generate("daily", {"sessions": sessions, "execution": execution}, token)
         fb = self.llm_repo.create(user_id, "daily", content, ref_date=target_date)
         return self._to_response(fb)
 
