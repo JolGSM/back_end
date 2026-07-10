@@ -2,7 +2,7 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.exceptions import (
     RoomNotFound, RoomPasswordRequired, RoomInvalidPassword,
-    RoomInviteNotFriend, RoomInviteNotParticipant,
+    RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull,
 )
 from app.repositories.room_repository import RoomRepository
 from app.schemas.room import (
@@ -60,6 +60,8 @@ class RoomService:
         room = self.repo.get_by_id(room_id)
         if not room:
             raise RoomNotFound()
+        if room.participant_count >= 9:
+            raise RoomFull()
         if room.is_private:
             if not self.repo.has_valid_invite(room_id, user_id):
                 if not password:

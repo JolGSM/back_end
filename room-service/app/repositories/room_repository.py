@@ -12,6 +12,19 @@ class RoomRepository:
     def get_by_id(self, room_id: int) -> Room | None:
         return self.db.query(Room).filter(Room.room_id == room_id).first()
 
+    def get_for_update(self, room_id: int) -> Room | None:
+        return self.db.query(Room).filter(Room.room_id == room_id).with_for_update().first()
+
+    def increment_participant_count(self, room: Room) -> None:
+        room.participant_count += 1
+        self.db.commit()
+
+    def decrement_participant_count(self, room_id: int) -> None:
+        room = self.db.query(Room).filter(Room.room_id == room_id).first()
+        if room and room.participant_count > 0:
+            room.participant_count -= 1
+            self.db.commit()
+
     def get_all_active(self) -> list[Room]:
         return self.db.query(Room).filter(Room.is_active == True).all()
 
