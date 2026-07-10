@@ -145,6 +145,12 @@ services:
     volumes:
       - user_db_data:/var/lib/mysql
 
+  llm-server:
+    build: ./llm-server
+    ports:
+      - "8011:8011"
+    env_file: ./llm-server/.env
+
   ai-service:
     build: ./ai-service
     ports:
@@ -152,6 +158,7 @@ services:
     env_file: ./ai-service/.env
     depends_on:
       - ai-db
+      - llm-server
 
   ai-db:
     image: mysql:8.0

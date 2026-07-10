@@ -6,7 +6,7 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str
     database_url: str
-    anthropic_api_key: str = ""
+    ai_server_url: str = "http://llm-server:8011"
     calendar_service_url: str = "http://calendar-service:8002"
     session_service_url: str = "http://session-service:8003"
     execution_service_url: str = "http://execution-service:8004"

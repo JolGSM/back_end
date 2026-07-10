@@ -9,7 +9,6 @@ from app.schemas.llm import (
 )
 from app.services.llm_service import LlmService
 from app.clients import calendar_client, session_client, execution_client
-from app.services.cv_service import CvService
 
 router = APIRouter(prefix="/ai/llm", tags=["AI LLM"])
 
@@ -23,7 +22,7 @@ async def schedule_feedback(
 ):
     events = await calendar_client.get_events_by_date(str(payload.date), token)
     service = LlmService(db)
-    result = await service.generate_schedule_feedback(user_id, payload.date, events)
+    result = await service.generate_schedule_feedback(user_id, payload.date, events, token)
     return SuccessResponse(data=result)
 
 
@@ -36,7 +35,7 @@ async def session_feedback(
 ):
     session = await session_client.get_session(session_id, token)
     service = LlmService(db)
-    result = await service.get_or_generate_session_feedback(user_id, session_id, session)
+    result = await service.get_or_generate_session_feedback(user_id, session_id, session, token)
     return SuccessResponse(data=result)
 
 
@@ -49,12 +48,8 @@ async def daily_feedback(
 ):
     sessions = await session_client.get_sessions(token)
     execution = await execution_client.get_execution_rate(str(payload.date), token)
-    cv_service = CvService(db)
-    cv_summary = cv_service.get_user_summary(user_id)
     service = LlmService(db)
-    result = await service.generate_daily_feedback(
-        user_id, payload.date, sessions, execution, cv_summary.model_dump()
-    )
+    result = await service.generate_daily_feedback(user_id, payload.date, sessions, execution, token)
     return SuccessResponse(data=result)
 
 

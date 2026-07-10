@@ -2,7 +2,7 @@ import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key")
 os.environ.setdefault("DATABASE_URL", "mysql+pymysql://placeholder:placeholder@localhost/test")
-os.environ.setdefault("ANTHROPIC_API_KEY", "")
+os.environ.setdefault("AI_SERVER_URL", "http://llm-server:8011")
 
 from unittest.mock import patch, MagicMock, AsyncMock
 import pytest
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_raw_token
 from app.db.session import get_db
 from app.models.cv_event import CvEvent
 from app.models.llm_feedback import LlmFeedback
@@ -18,6 +18,7 @@ from app.models.llm_feedback import LlmFeedback
 NOW = datetime.now(timezone.utc)
 
 app.dependency_overrides[get_current_user] = lambda: 1
+app.dependency_overrides[get_raw_token] = lambda: "test-token"
 app.dependency_overrides[get_db] = lambda: MagicMock()
 
 
@@ -38,7 +39,7 @@ def make_feedback(**kwargs):
     import json
     defaults = {
         "feedback_id": 1, "user_id": 1, "feedback_type": "schedule",
-        "status": "done", "content": json.dumps({"summary": "테스트", "suggestions": []}),
+        "status": "completed", "content": json.dumps({"summary": "테스트", "suggestions": []}),
         "ref_date": None, "ref_session_id": None, "created_at": NOW,
     }
     defaults.update(kwargs)
@@ -96,6 +97,15 @@ def test_get_user_cv_summary_success(client):
     assert res.json()["data"]["drowsy_count"] == 0
 
 
+def test_cv_event_invalid_time_range(client):
+    res = client.post("/ai/cv/sessions/10/events", json={
+        "event_type": "drowsy",
+        "start_time": "2026-07-08T10:00:00",
+        "end_time": "2026-07-08T09:00:00",
+    })
+    assert res.status_code == 422
+
+
 # ── LLM 테스트 ───────────────────────────────────────
 
 def test_get_feedback_history_success(client):
@@ -117,10 +127,48 @@ def test_get_feedback_history_with_type_filter(client):
     assert res.json()["data"]["total"] == 0
 
 
-def test_cv_event_invalid_time_range(client):
-    res = client.post("/ai/cv/sessions/10/events", json={
-        "event_type": "drowsy",
-        "start_time": "2026-07-08T10:00:00",
-        "end_time": "2026-07-08T09:00:00",
-    })
-    assert res.status_code == 422
+def test_schedule_feedback_success(client):
+    fb = make_feedback(feedback_type="schedule",
+                       content='{"summary": "일정 요약", "suggestions": ["제안"]}')
+    with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=[]), \
+         patch("app.clients.ai_client.generate", new_callable=AsyncMock,
+               return_value={"summary": "일정 요약", "suggestions": ["제안"]}), \
+         patch("app.services.llm_service.LlmRepository") as MockRepo:
+        MockRepo.return_value.create.return_value = fb
+        res = client.post("/ai/llm/feedback/schedule", json={"date": "2026-07-10"})
+    assert res.status_code == 200
+    assert res.json()["data"]["content"]["summary"] == "일정 요약"
+
+
+def test_session_feedback_cached(client):
+    import json
+    fb = make_feedback(
+        feedback_type="session",
+        content=json.dumps({"summary": "캐시 응답", "analysis": "분석", "advice": "조언"}),
+    )
+    with patch("app.clients.session_client.get_session", new_callable=AsyncMock,
+               return_value={"session_id": 10, "total_study_seconds": 3600}), \
+         patch("app.services.llm_service.LlmRepository") as MockRepo, \
+         patch("app.services.llm_service.CvRepository") as MockCvRepo:
+        MockRepo.return_value.get_by_session.return_value = fb
+        res = client.get("/ai/llm/feedback/session/10")
+    assert res.status_code == 200
+    assert res.json()["data"]["content"]["summary"] == "캐시 응답"
+
+
+def test_daily_feedback_success(client):
+    import json
+    fb = make_feedback(
+        feedback_type="daily",
+        content=json.dumps({"execution_summary": "요약", "pattern_analysis": "패턴", "tomorrow_suggestion": "제안"}),
+    )
+    with patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=[]), \
+         patch("app.clients.execution_client.get_execution_rate", new_callable=AsyncMock,
+               return_value={"planned_count": 3, "completed_count": 2, "execution_rate": 66.7}), \
+         patch("app.clients.ai_client.generate", new_callable=AsyncMock,
+               return_value={"execution_summary": "요약", "pattern_analysis": "패턴", "tomorrow_suggestion": "제안"}), \
+         patch("app.services.llm_service.LlmRepository") as MockRepo:
+        MockRepo.return_value.create.return_value = fb
+        res = client.post("/ai/llm/feedback/daily", json={"date": "2026-07-10"})
+    assert res.status_code == 200
+    assert res.json()["data"]["content"]["execution_summary"] == "요약"
