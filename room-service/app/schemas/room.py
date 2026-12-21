@@ -50,6 +50,7 @@ class MessageResponse(BaseModel):
 
 class JoinResponse(BaseModel):
     join_token: str
+    room_url: str
 
 
 class JoinRequest(BaseModel):

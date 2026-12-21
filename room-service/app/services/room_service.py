@@ -69,8 +69,10 @@ class RoomService:
                     raise RoomPasswordRequired()
                 if not pwd_context.verify(password, room.password_hash):
                     raise RoomInvalidPassword()
-        result = await video_client.create_video_token(room.name)
-        return JoinResponse(join_token=result["token"])
+        daily_room = video_client.daily_room_name(room.room_id)
+        room_url = await video_client.ensure_room(daily_room)
+        result = await video_client.create_video_token(daily_room, user_id)
+        return JoinResponse(join_token=result["token"], room_url=room_url)
 
     async def create_invite(self, room_id: int, inviter_id: int,
                             friend_user_id: int, token: str) -> InviteResponse:
