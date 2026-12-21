@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, Query
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
@@ -81,15 +82,13 @@ async def websocket_endpoint(
 
     repo = RoomRepository(db)
 
-    # SELECT FOR UPDATE: 동시 접속 시 9명 초과 차단
-    room = repo.get_for_update(room_id)
+    room = repo.get_by_id(room_id)
     if not room or not room.is_active:
         await websocket.close(code=1008)
         return
-    if room.participant_count >= 9:
+    if manager.get_participant_count(room_id) >= 9:
         await websocket.close(code=4003)  # 4003: ROOM_FULL
         return
-    repo.increment_participant_count(room)  # commit → 락 해제
 
     await manager.connect(room_id, websocket, user_id, nickname)
     try:
@@ -108,17 +107,18 @@ async def websocket_endpoint(
         pass
     finally:
         manager.disconnect(room_id, websocket)
-        repo.decrement_participant_count(room_id)
         await manager.broadcast(room_id, {
             "type": "room:user_left",
             "room_id": room_id,
             "user_id": user_id,
         })
         if manager.is_empty(room_id):
-            room = repo.get_by_id(room_id)
-            if room:
-                repo.deactivate(room)
-            await manager.broadcast(room_id, {
-                "type": "room:deleted",
-                "room_id": room_id,
-            })
+            await asyncio.sleep(20)
+            if manager.is_empty(room_id):
+                room = repo.get_by_id(room_id)
+                if room:
+                    repo.deactivate(room)
+                await manager.broadcast(room_id, {
+                    "type": "room:deleted",
+                    "room_id": room_id,
+                })

@@ -57,10 +57,11 @@ class RoomService:
         return [MessageResponse.model_validate(m) for m in messages]
 
     async def join_room(self, room_id: int, user_id: int, password: str | None) -> JoinResponse:
+        from app.routers.websocket import manager
         room = self.repo.get_by_id(room_id)
         if not room:
             raise RoomNotFound()
-        if room.participant_count >= 9:
+        if manager.get_participant_count(room_id) >= 9:
             raise RoomFull()
         if room.is_private:
             if not self.repo.has_valid_invite(room_id, user_id):
