@@ -97,7 +97,22 @@ jobs:
             sleep 5
           fi
 
-          # 기동 확인: 프론트 200, API(게이트웨이) 200 이어야 한다
+          # DB 마이그레이션 (Alembic). 코드가 바뀌어도 DB 가 안 바뀌면 500/503 이 난다.
+          # 이미 stamp 된 DB 에는 멱등이다. 한 번도 stamp 안 된 DB 는 건드리지 않고 경고만 낸다
+          # (새로 만든 DB 는 앱의 create_all 이 만든 상태라 0001 을 다시 돌리면 실패한다).
+          mig_fail=0
+          for svc in auth block calendar room session user; do
+            cur=$(docker compose exec -T "$svc-service" alembic current </dev/null 2>/dev/null | grep -oE '^[a-z][0-9]{3}' | head -1 || true)
+            if [ -z "$cur" ]; then
+              echo "WARN $svc: alembic 버전 기록이 없어 마이그레이션을 건너뜀 (README 의 stamp 절차 참고)"
+              continue
+            fi
+            if docker compose exec -T "$svc-service" alembic upgrade head </dev/null 2>&1 | tail -2; then :; else mig_fail=1; fi
+            echo "MIGR $svc: $(docker compose exec -T "$svc-service" alembic current </dev/null 2>/dev/null | grep -oE '^[a-z][0-9]{3}.*' | head -1)"
+          done
+          [ "$mig_fail" = 0 ] || { echo "FAIL DB 마이그레이션 실패"; exit 1; }
+
+          # 기동 확인: 프론트(/login) 200, API(게이트웨이) 200 이어야 한다
           check() {
             for i in $(seq 1 30); do
               code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
@@ -107,7 +122,7 @@ jobs:
             echo "FAIL $1 -> $code (기대 $2)"; return 1
           }
           ok=0
-          check http://localhost/                        200 || ok=1
+          check http://localhost/login                   200 || ok=1
           check http://localhost/backend/auth/oauth/url  200 || ok=1
 
           if [ "$ok" != 0 ]; then
