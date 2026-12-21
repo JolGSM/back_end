@@ -1,4 +1,6 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from app.core.exceptions import BlockRuleDuplicate
 from app.models.block_rule import BlockRule
 
 class BlockRuleRepository:
@@ -14,15 +16,22 @@ class BlockRuleRepository:
     def create(self, user_id: int, url_pattern: str) -> BlockRule:
         rule = BlockRule(user_id=user_id, url_pattern=url_pattern)
         self.db.add(rule)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            raise BlockRuleDuplicate()
         self.db.refresh(rule)
         return rule
 
     def update(self, rule: BlockRule, **kwargs) -> BlockRule:
         for key, value in kwargs.items():
-            if value is not None:
-                setattr(rule, key, value)
-        self.db.commit()
+            setattr(rule, key, value)
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            raise BlockRuleDuplicate()
         self.db.refresh(rule)
         return rule
 
