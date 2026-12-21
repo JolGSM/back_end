@@ -131,6 +131,53 @@ def test_refresh_success(client):
     assert "refresh_token" in body["data"]
 
 
+def _decode(token):
+    from jose import jwt
+    return jwt.decode(token, "test-secret-key-for-testing", algorithms=["HS256"])
+
+
+def test_refresh_keeps_nickname_from_refresh_token(client):
+    from datetime import datetime, timedelta, timezone
+    from jose import jwt
+
+    refresh_token = jwt.encode(
+        {"user_id": 1, "nickname": "조영재", "exp": datetime.now(timezone.utc) + timedelta(days=7)},
+        "test-secret-key-for-testing",
+        algorithm="HS256",
+    )
+    res = client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert _decode(data["access_token"])["nickname"] == "조영재"
+    # 다음 갱신에서도 이름이 유지되어야 한다
+    assert _decode(data["refresh_token"])["nickname"] == "조영재"
+
+
+def test_refresh_fills_nickname_from_db_for_old_token(client):
+    """닉네임이 없는 예전 refresh token 도 DB 의 닉네임으로 보충한다."""
+    from datetime import datetime, timedelta, timezone
+    from jose import jwt
+    from app.repositories.user_repository import UserRepository
+
+    db = TestingSessionLocal()
+    try:
+        user = UserRepository(db).create(datagsm_id=777, email="a@gsm.hs.kr", nickname="윤덕영")
+        user_id = user.user_id
+    finally:
+        db.close()
+
+    old_token = jwt.encode(
+        {"user_id": user_id, "exp": datetime.now(timezone.utc) + timedelta(days=7)},
+        "test-secret-key-for-testing",
+        algorithm="HS256",
+    )
+    res = client.post("/auth/refresh", json={"refresh_token": old_token})
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert _decode(data["access_token"])["nickname"] == "윤덕영"
+    assert _decode(data["refresh_token"])["nickname"] == "윤덕영"
+
+
 def test_refresh_fail_when_token_invalid(client):
     res = client.post("/auth/refresh", json={"refresh_token": "invalid.token.value"})
     assert res.status_code == 401
