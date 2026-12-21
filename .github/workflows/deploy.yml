@@ -1,0 +1,110 @@
+name: Deploy
+
+# main 에서 CI 가 통과하면 학교 서버(GSM SV) APP VM 에 자동 배포한다.
+# 수동 실행(workflow_dispatch)도 가능하다. 서버 사양이 낮아 빌드가 오래 걸리므로
+# 배포가 겹치지 않게 한 번에 하나만 돌린다.
+#
+# 필요한 GitHub Secrets (Settings > Secrets and variables > Actions):
+#   DEPLOY_HOST      ssh.gsmsv.site
+#   DEPLOY_PORT      APP VM 의 SSH 포트 (GSM SV 방화벽 탭의 SSH 포워딩 포트)
+#   DEPLOY_USER      ubuntu
+#   DEPLOY_SSH_KEY   배포 전용 SSH 개인키 (전체 내용)
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # CI 가 성공했을 때만. 수동 실행은 항상 허용.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: SSH 설정
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          for v in DEPLOY_HOST DEPLOY_PORT DEPLOY_SSH_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::Secret $v 가 비어 있습니다"; exit 1; fi
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # 호스트 키를 처음 받아 등록한다 (GSM SV 프록시는 매번 같은 키를 준다)
+          ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: 서버에서 배포
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          # GSM SV SSH 프록시는 첫 연결이 가끔 끊기므로 재시도한다
+          for i in 1 2 3; do
+            if ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
+                 -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+                 "$DEPLOY_USER@$DEPLOY_HOST" 'echo connected' ; then break; fi
+            [ "$i" = 3 ] && { echo "::error::SSH 접속 실패"; exit 1; }
+            sleep 5
+          done
+
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
+              -o ServerAliveInterval=30 -o ServerAliveCountMax=40 \
+              "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd ~/app
+
+          # 이 VM 의 클론은 배포 전용이므로 원격 main 과 똑같이 맞춘다.
+          # (.env 는 gitignore 대상이라 영향 없음)
+          git -C back_end  fetch --prune origin
+          git -C back_end  reset --hard origin/main
+          git -C front_end fetch --prune origin
+          git -C front_end reset --hard origin/main
+          echo "back_end  $(git -C back_end  rev-parse --short HEAD)"
+          echo "front_end $(git -C front_end rev-parse --short HEAD)"
+
+          cd back_end/deploy
+          test -f .env || { echo "::error::deploy/.env 가 없습니다"; exit 1; }
+
+          # 바뀐 레이어만 다시 빌드된다 (캐시). 1 vCPU 라 몇 분 걸릴 수 있다.
+          docker compose --profile app up -d --build --remove-orphans
+          docker image prune -f >/dev/null
+
+          # 기동 확인: 프론트 200, API(게이트웨이) 200 이어야 한다
+          check() {
+            for i in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
+              [ "$code" = "$2" ] && { echo "OK   $1 -> $code"; return 0; }
+              sleep 5
+            done
+            echo "FAIL $1 -> $code (기대 $2)"; return 1
+          }
+          ok=0
+          check http://localhost/                        200 || ok=1
+          check http://localhost/backend/auth/oauth/url  200 || ok=1
+
+          if [ "$ok" != 0 ]; then
+            echo "--- 종료된 컨테이너"
+            docker compose --profile app ps --format '{{.Name}} {{.Status}}' | grep -v ' Up ' || true
+            echo "--- 최근 로그"
+            docker compose --profile app logs --tail=20 gateway auth-service room-service || true
+            exit 1
+          fi
+          docker compose --profile app ps --format '{{.Name}} {{.Status}}'
+          REMOTE
