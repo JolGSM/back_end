@@ -3,7 +3,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from app.core.config import settings
 
-app = FastAPI(title="JolGSM Gateway")
+app = FastAPI(
+    title="JolGSM Gateway",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 ROUTE_MAP = {
     "/auth": settings.auth_service_url,
@@ -29,6 +34,16 @@ RESPONSE_STRIP = HOP_BY_HOP | {"content-encoding"}
 
 def _error(code: str, message: str) -> dict:
     return {"success": False, "error": {"code": code, "message": message}}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 def resolve_upstream(path: str) -> str | None:

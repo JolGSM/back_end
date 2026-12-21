@@ -6,11 +6,13 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.schemas.user import OAuthCallbackRequest, OAuthUrlResponse, TokenResponse, RefreshRequest
+from app.schemas.user import OAuthCallbackRequest, OAuthUrlResponse, TokenResponse, RefreshRequest, UserResponse
 from app.schemas.common import SuccessResponse
 from app.services.auth_service import AuthService
 from app.core.security import get_current_user
 from app.core.config import settings
+from app.core.exceptions import AuthTokenInvalid
+from app.repositories.user_repository import UserRepository
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -51,3 +53,11 @@ def refresh(payload: RefreshRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
     result = service.refresh(payload.refresh_token)
     return SuccessResponse(data=result)
+
+
+@router.get("/me", response_model=SuccessResponse[UserResponse])
+def me(user_id: int = Depends(get_current_user), db: Session = Depends(get_db)):
+    user = UserRepository(db).get_by_id(user_id)
+    if not user:
+        raise AuthTokenInvalid()
+    return SuccessResponse(data=UserResponse.model_validate(user))

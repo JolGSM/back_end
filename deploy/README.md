@@ -112,6 +112,13 @@ curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend
   ```
   처음 한 번은 **빈 DB 에 복구가 되는지 반드시 검증**해 둘 것.
 - **비밀값**: `.env*` 는 커밋하지 않는다 (`deploy/.gitignore`).
+- **보안 헤더/문서 차단**: `Caddyfile` 에서 HSTS, CSP, X-Frame-Options 등을 붙이고
+  `/backend/docs`, `/redoc`, `/openapi.json` 을 404 로 막는다. 프론트에 외부 도메인 리소스를
+  추가하거나(CDN, 외부 API) 브라우저에서 ONNX/WASM 을 돌리게 되면 CSP(`connect-src`,
+  `script-src 'wasm-unsafe-eval'`)를 같이 고쳐야 한다. 화면이 깨지면 브라우저 콘솔의
+  `Refused to ...` 메시지가 단서다.
+- **Caddyfile 을 고쳤는데 반영이 안 될 때**: 배포의 `git reset --hard` 가 파일을 새로 만들면
+  컨테이너가 옛 파일을 붙잡는다. `docker compose restart caddy` (배포 워크플로우가 자동으로 한다).
 
 ## 알려진 제약 / 의존
 
