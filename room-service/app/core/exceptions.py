@@ -75,3 +75,12 @@ class RoomFull(JolGsmException):
             message="방이 가득 찼습니다. (최대 9명)",
             status_code=409,
         )
+
+
+class RoomTooManyAttempts(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="ROOM_TOO_MANY_ATTEMPTS",
+            message="비밀번호를 너무 많이 틀렸습니다. 잠시 후 다시 시도해주세요.",
+            status_code=429,
+        )

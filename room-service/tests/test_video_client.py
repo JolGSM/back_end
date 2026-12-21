@@ -40,9 +40,10 @@ def fake_client(responses, calls):
 
 
 def test_video_room_name_sanitizes_invalid_names():
-    assert video_client.video_room_name(7, "study-room_1") == "study-room_1"
+    # 이름이 같은 서로 다른 방이 통화방을 공유하면 안 된다
+    assert video_client.video_room_name(7, "study") == "jolgsm-7"
+    assert video_client.video_room_name(8, "study") == "jolgsm-8"
     assert video_client.video_room_name(7, "스터디룸") == "jolgsm-7"
-    assert video_client.video_room_name(7, "has space") == "jolgsm-7"
 
 
 def test_creates_private_room_then_token_with_user_info():

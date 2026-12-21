@@ -1,17 +1,15 @@
-import re
 import time
 import httpx
 from app.core.config import settings
 from app.core.exceptions import RoomVideoUnavailable
 
-# Daily 방 이름은 영문/숫자/-/_ 만 허용한다. 그 외(한글 등)는 room_id 기반 이름을 쓴다.
-_VALID_NAME = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 TOKEN_TTL_SECONDS = 2 * 3600
 MAX_PARTICIPANTS = 9  # websocket manager 의 정원과 동일
 
 
 def video_room_name(room_id: int, name: str) -> str:
-    return name if _VALID_NAME.match(name) else f"jolgsm-{room_id}"
+    # 사용자 입력 이름은 중복/비허용 문자가 가능해 서로 다른 방이 통화방을 공유하게 되므로 id 로만 만든다
+    return f"jolgsm-{room_id}"
 
 
 def _headers() -> dict:

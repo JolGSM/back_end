@@ -29,12 +29,20 @@ x-svc-mem: &svc-mem
       limits:
         memory: 256M
 
+# 로그 파일이 20GB 디스크를 채우지 않도록 회전한다
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   # ========================= 프록시 =========================
   caddy:
     image: caddy:2-alpine
     profiles: [app]
-    <<: *restart
+    <<: [*restart, *logging]
     ports:
       - "80:80"
     volumes:
@@ -46,7 +54,7 @@ services:
   # ======================== 프론트엔드 =======================
   frontend:
     profiles: [app]
-    <<: *restart
+    <<: [*restart, *logging]
     build:
       context: ../../front_end
       dockerfile: ../back_end/deploy/frontend.Dockerfile
@@ -65,7 +73,7 @@ services:
   # ========================= 게이트웨이 ======================
   gateway:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../gateway
     environment:
       AUTH_SERVICE_URL: http://auth-service:8001
@@ -79,11 +87,17 @@ services:
       USER_SERVICE_URL: http://user-service:8009
       AI_SERVICE_URL: http://ai-service:8010
     expose: ["8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # ========================= 서비스들 ========================
   auth-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../auth-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/auth_db
@@ -92,93 +106,154 @@ services:
       DATAGSM_CLIENT_SECRET: ${DATAGSM_CLIENT_SECRET}
       DATAGSM_REDIRECT_URI: ${DATAGSM_REDIRECT_URI}
     expose: ["8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   calendar-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../calendar-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/calendar_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
     expose: ["8002"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8002/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   session-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../session-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/session_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${DB_HOST}:5672/
     expose: ["8003"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8003/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   execution-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../execution-service
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
     expose: ["8004"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8004/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   dashboard-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../dashboard-service
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
     expose: ["8005"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8005/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   block-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../block-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/block_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
     expose: ["8006"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8006/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   room-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../room-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/room_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
       VIDEO_API_KEY: ${VIDEO_API_KEY}
     expose: ["8007"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8007/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s  # 종료 시 WebSocket 정리(빈 방 비활성화)가 끝나도록 기다린다
 
   school-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../school-service
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
       DATAGSM_API_KEY: ${DATAGSM_API_KEY}
     expose: ["8008"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8008/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   user-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../user-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/user_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
     expose: ["8009"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8009/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   ai-service:
     profiles: [app]
-    <<: [*restart, *svc-mem]
+    <<: [*restart, *svc-mem, *logging]
     build: ../ai-service
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/ai_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
     expose: ["8010"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8010/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # ====================== 데이터 계층 ========================
   mysql:
     image: mysql:8.0
     profiles: [db]
-    <<: *restart
+    <<: [*restart, *logging]
     command:
       # 4GB VM 기준 튜닝. 기본값으로 두면 버퍼풀만 128MB + 오버헤드가 커진다.
       - --innodb-buffer-pool-size=256M
@@ -208,7 +283,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-alpine
     profiles: [db]
-    <<: *restart
+    <<: [*restart, *logging]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}

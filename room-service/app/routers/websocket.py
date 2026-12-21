@@ -93,9 +93,9 @@ async def websocket_endpoint(
     db: Session = Depends(get_db),
 ):
     try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"], options={"require_exp": True})
         user_id = payload["user_id"]
-        if not isinstance(user_id, int) or isinstance(user_id, bool):
+        if not isinstance(user_id, int) or isinstance(user_id, bool) or payload.get("type") == "refresh":
             raise KeyError
         nickname = str(payload.get("nickname") or f"user_{user_id}")[:100]
     except (JWTError, KeyError):
@@ -113,6 +113,8 @@ async def websocket_endpoint(
         if not manager.can_access(room, user_id, has_invite):
             await websocket.close(code=1008)
             return
+    # 소켓은 오래 열려 있으므로 조회가 끝난 DB 트랜잭션/연결을 풀에 즉시 돌려준다
+    await run_in_threadpool(db.rollback)
     if not manager.register(room_id, websocket, user_id, nickname):
         await websocket.close(code=4003)  # 4003: ROOM_FULL
         return

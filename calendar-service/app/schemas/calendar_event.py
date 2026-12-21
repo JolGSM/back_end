@@ -1,10 +1,19 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, Field, model_validator
 
 
 def to_utc(dt: datetime) -> datetime:
     # naive 와 aware 비교 시 TypeError(500) 방지: naive 는 UTC 로 간주
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+KST = timezone(timedelta(hours=9))
+
+
+def to_kst_naive(dt: datetime | None) -> datetime | None:
+    # 프론트는 offset 없는 KST 시계 시각("2026-03-10T18:00:00")을 주고받고 날짜 필터도 그 값 기준이다.
+    # offset 이 있는 입력은 같은 규칙(KST 시계 시각)으로 맞춰 저장한다.
+    return dt.astimezone(KST).replace(tzinfo=None) if dt is not None and dt.tzinfo else dt
 
 
 class EventCreate(BaseModel):

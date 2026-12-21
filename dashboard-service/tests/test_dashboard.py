@@ -182,3 +182,16 @@ def test_missing_token_returns_401():
     finally:
         app.dependency_overrides[get_current_user] = saved
     assert res.status_code == 401
+
+
+def test_healthz(client):
+    assert client.get("/healthz").json() == {"status": "ok"}
+
+
+def test_validation_and_not_found_use_error_envelope(client):
+    res = client.get("/dashboard/execution-rate?date=not-a-date")
+    assert res.status_code == 422
+    assert res.json()["success"] is False and res.json()["error"]["code"] == "VALIDATION_ERROR"
+    res = client.get("/no-such-route")
+    assert res.status_code == 404
+    assert res.json() == {"success": False, "error": {"code": "HTTP_404", "message": "Not Found"}}

@@ -13,7 +13,7 @@ from app.core.security import get_current_user
 
 
 def _creds(claims):
-    token = jwt.encode(claims, settings.jwt_secret_key, algorithm="HS256")
+    token = jwt.encode({"exp": 4102444800, **claims}, settings.jwt_secret_key, algorithm="HS256")
     return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
 
 

@@ -2,7 +2,7 @@ from datetime import date as Date
 from sqlalchemy.orm import Session
 from app.core.exceptions import CalendarEventNotFound, CalendarForbidden, InvalidEventRange
 from app.repositories.calendar_repository import CalendarRepository
-from app.schemas.calendar_event import EventCreate, EventUpdate, EventResponse, to_utc
+from app.schemas.calendar_event import EventCreate, EventUpdate, EventResponse, to_utc, to_kst_naive
 
 class CalendarService:
     def __init__(self, db: Session):
@@ -13,8 +13,8 @@ class CalendarService:
             user_id=user_id,
             title=payload.title,
             description=payload.description,
-            start_at=payload.start_at,
-            end_at=payload.end_at,
+            start_at=to_kst_naive(payload.start_at),
+            end_at=to_kst_naive(payload.end_at),
         )
         return EventResponse.model_validate(event)
 
@@ -40,11 +40,17 @@ class CalendarService:
         if event.user_id != user_id:
             raise CalendarForbidden()
         # 한쪽만 수정해도 기존 값과 합쳐서 범위 검증
-        start = payload.start_at or event.start_at
-        end = payload.end_at or event.end_at
+        new_start, new_end = to_kst_naive(payload.start_at), to_kst_naive(payload.end_at)
+        start = new_start or event.start_at
+        end = new_end or event.end_at
         if (payload.start_at or payload.end_at) and to_utc(start) >= to_utc(end):
             raise InvalidEventRange()
-        updated = self.repo.update(event, **payload.model_dump(exclude_none=True))
+        changes = payload.model_dump(exclude_none=True)
+        if new_start:
+            changes["start_at"] = new_start
+        if new_end:
+            changes["end_at"] = new_end
+        updated = self.repo.update(event, **changes)
         return EventResponse.model_validate(updated)
 
     def delete_event(self, user_id: int, event_id: int) -> None:

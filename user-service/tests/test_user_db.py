@@ -64,7 +64,7 @@ def test_profile_update_rejects_invalid(body):
 
 
 def test_non_int_user_id_rejected():
-    token = jwt.encode({"user_id": "1"}, settings.jwt_secret_key, algorithm="HS256")
+    token = jwt.encode({"exp": 4102444800, "user_id": "1"}, settings.jwt_secret_key, algorithm="HS256")
     with pytest.raises(HTTPException) as e:
         get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
     assert e.value.status_code == 401

@@ -92,7 +92,7 @@ docker compose --profile app up -d --build frontend
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/                         # 200
 curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend/auth/oauth/url   # 200
-curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend/block-rules      # 403 이면 정상 (인증 필요)
+curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend/block-rules      # 401 이면 정상 (인증 필요)
 ```
 
 ## 운영 메모
@@ -100,10 +100,17 @@ curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend
 - **VM 만료**: GSM SV 는 약 3주마다 "연장"을 눌러야 한다. **APP, DB 두 VM 모두.**
 - **디스크 20GB**: 재빌드를 반복하면 찬다. `docker image prune -f`, `docker builder prune -f`
 - **메모리**: `free -m`, `docker stats --no-stream`. 서비스별 메모리 제한은 compose 에 있다.
-- **백업**: DB VM 에서
+- **백업**: DB VM 에서 `deploy/backup.sh` 를 매일 cron 으로 실행한다. (7개 DB 가 `mysql_data` 볼륨 하나에 있고,
+  VM 이 만료되면 볼륨도 사라지므로 **VM 밖으로 복사**해야 의미가 있다.)
   ```bash
-  docker compose exec mysql mysqldump -u root -p --all-databases > backup_$(date +%F).sql
+  # 매일 03:30 백업, 14일 보관. BACKUP_COPY_TO 에 scp/rsync 대상(다른 호스트)을 지정하면 VM 밖으로도 복사한다.
+  30 3 * * * cd /path/to/back_end/deploy && BACKUP_COPY_TO=user@backup-host:/backups ./backup.sh >> /var/log/jolgsm-backup.log 2>&1
   ```
+- **복구**: 새 DB VM 에서 `docker compose --profile db up -d` 후
+  ```bash
+  gunzip -c backup_YYYY-MM-DD.sql.gz | docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+  ```
+  처음 한 번은 **빈 DB 에 복구가 되는지 반드시 검증**해 둘 것.
 - **비밀값**: `.env*` 는 커밋하지 않는다 (`deploy/.gitignore`).
 
 ## 알려진 제약 / 의존

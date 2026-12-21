@@ -1,9 +1,10 @@
+import time
 from starlette.concurrency import run_in_threadpool
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.exceptions import (
     RoomNotFound, RoomForbidden, RoomVideoUnavailable, RoomPasswordRequired, RoomInvalidPassword,
-    RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull,
+    RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull, RoomTooManyAttempts,
 )
 from app.repositories.room_repository import RoomRepository
 from app.schemas.room import (
@@ -13,6 +14,38 @@ from app.schemas.room import (
 from app.clients import video_client, user_client
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+MAX_PASSWORD_FAILURES = 5
+PASSWORD_LOCK_SECONDS = 15 * 60
+
+
+class PasswordAttempts:
+    """(user, room) 별 비밀번호 실패 횟수 제한. 프로세스 메모리 기반이라 room-service 는 단일 워커여야 한다."""
+
+    def __init__(self):
+        self._failures: dict[tuple[int, int], list[float]] = {}
+
+    def _recent(self, key) -> list[float]:
+        now = time.monotonic()
+        recent = [t for t in self._failures.get(key, []) if now - t < PASSWORD_LOCK_SECONDS]
+        if recent:
+            self._failures[key] = recent
+        else:
+            self._failures.pop(key, None)
+        return recent
+
+    def check(self, user_id: int, room_id: int) -> None:
+        if len(self._recent((user_id, room_id))) >= MAX_PASSWORD_FAILURES:
+            raise RoomTooManyAttempts()
+
+    def fail(self, user_id: int, room_id: int) -> None:
+        self._failures.setdefault((user_id, room_id), []).append(time.monotonic())
+
+    def reset(self, user_id: int, room_id: int) -> None:
+        self._failures.pop((user_id, room_id), None)
+
+
+password_attempts = PasswordAttempts()
 
 
 class RoomService:
@@ -26,12 +59,13 @@ class RoomService:
         room = self.repo.create(owner_id, payload.name, payload.is_private, password_hash)
         return RoomResponse.model_validate(room)
 
-    def get_rooms(self) -> list[RoomListItemResponse]:
+    def get_rooms(self, user_id: int | None = None) -> list[RoomListItemResponse]:
         from app.routers.websocket import manager
         rooms = self.repo.get_all_active()
         result = []
         for r in rooms:
-            previews = [ParticipantPreview(**p) for p in manager.get_participants(r.room_id)[:5]]
+            visible = not r.is_private or (user_id is not None and manager.can_access(r, user_id, False))
+            previews = [ParticipantPreview(**p) for p in manager.get_participants(r.room_id)[:5]] if visible else []
             result.append(RoomListItemResponse(
                 room_id=r.room_id,
                 owner_id=r.owner_id,
@@ -73,11 +107,14 @@ class RoomService:
             if not self.repo.has_valid_invite(room_id, user_id):
                 if not password:
                     raise RoomPasswordRequired()
+                password_attempts.check(user_id, room_id)
                 # bcrypt 는 CPU 작업이라 이벤트 루프를 막지 않도록 스레드에서 실행
                 if not room.password_hash or not await run_in_threadpool(
                     pwd_context.verify, password, room.password_hash
                 ):
+                    password_attempts.fail(user_id, room_id)
                     raise RoomInvalidPassword()
+                password_attempts.reset(user_id, room_id)
         result = await video_client.create_video_token(
             room_id, room.name, user_id, is_owner=room.owner_id == user_id
         )

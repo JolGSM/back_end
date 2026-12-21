@@ -1,6 +1,6 @@
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from app.core.config import settings
 
 app = FastAPI(title="JolGSM Gateway")
@@ -27,6 +27,10 @@ HOP_BY_HOP = {"host", "connection", "keep-alive", "transfer-encoding", "te", "tr
 RESPONSE_STRIP = HOP_BY_HOP | {"content-encoding"}
 
 
+def _error(code: str, message: str) -> dict:
+    return {"success": False, "error": {"code": code, "message": message}}
+
+
 def resolve_upstream(path: str) -> str | None:
     if ".." in path.split("/"):
         return None
@@ -36,33 +40,38 @@ def resolve_upstream(path: str) -> str | None:
     return None
 
 
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    return {"status": "ok"}
+
+
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
 async def proxy(request: Request, path: str):
     full_path = "/" + path
     upstream = resolve_upstream(full_path)
     if upstream is None:
-        return Response(content="Not Found", status_code=404)
+        return JSONResponse(status_code=404, content=_error("NOT_FOUND", "요청한 경로를 찾을 수 없습니다."))
 
     # raw_path keeps %-escapes so an encoded "?" or "/" is not turned into query/path syntax
     raw_path = request.scope.get("raw_path", full_path.encode()).decode()
     if ".." in raw_path.lower().replace("%2e", ".").split("/"):
-        return Response(content="Not Found", status_code=404)
+        return JSONResponse(status_code=404, content=_error("NOT_FOUND", "요청한 경로를 찾을 수 없습니다."))
     url = upstream + raw_path
     headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP_BY_HOP}
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=60.0 if full_path.startswith("/ai") else 30.0) as client:
             response = await client.request(
                 method=request.method,
                 url=url,
                 headers=headers,
                 content=await request.body(),
-                params=request.query_params,
+                params=request.query_params.multi_items(),
             )
     except httpx.TimeoutException:
-        return Response(content="Upstream timeout", status_code=504)
+        return JSONResponse(status_code=504, content=_error("GATEWAY_TIMEOUT", "서버 응답이 지연되고 있습니다."))
     except httpx.RequestError:
-        return Response(content="Bad gateway", status_code=502)
+        return JSONResponse(status_code=502, content=_error("BAD_GATEWAY", "서버에 연결할 수 없습니다."))
 
     result = Response(content=response.content, status_code=response.status_code)
     for k, v in response.headers.multi_items():  # keep repeated headers (Set-Cookie)

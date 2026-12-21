@@ -39,7 +39,7 @@ def get_rooms(
     db: Session = Depends(get_db),
 ):
     service = RoomService(db)
-    result = service.get_rooms()
+    result = service.get_rooms(user_id)
     return SuccessResponse(data=result)
 
 

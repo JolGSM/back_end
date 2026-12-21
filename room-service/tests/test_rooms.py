@@ -231,3 +231,18 @@ def test_missing_token_returns_401():
         if saved:
             app.dependency_overrides[get_current_user] = saved
     assert res.status_code == 401
+
+
+def test_password_attempts_lock_after_repeated_failures():
+    from app.services.room_service import PasswordAttempts, MAX_PASSWORD_FAILURES
+    from app.core.exceptions import RoomTooManyAttempts
+    a = PasswordAttempts()
+    for _ in range(MAX_PASSWORD_FAILURES):
+        a.check(1, 10)
+        a.fail(1, 10)
+    with pytest.raises(RoomTooManyAttempts):
+        a.check(1, 10)
+    a.check(2, 10)  # 다른 사용자는 영향 없음
+    a.check(1, 11)  # 다른 방도 영향 없음
+    a.reset(1, 10)
+    a.check(1, 10)

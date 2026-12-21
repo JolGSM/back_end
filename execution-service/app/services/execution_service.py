@@ -14,7 +14,7 @@ class ExecutionService:
         completed_count = len([
             s for s in sessions
             if s.get("status") == "ended"
-            and self._to_date(s.get("started_at")) == target_date
+            and self._to_date(s.get("ended_at") or s.get("started_at")) == target_date
         ])
         execution_rate = (completed_count / planned_count * 100) if planned_count > 0 else 0.0
         return {

@@ -25,6 +25,14 @@ def _kst_date(iso: str) -> date:
     return dt.astimezone(KST).date()
 
 
+def _pattern_text(cv: dict) -> str:
+    drowsy, distraction = cv.get("drowsy_count") or 0, cv.get("distraction_count") or 0
+    if not (drowsy or distraction):
+        return ""
+    return (f"졸음 {drowsy}회({(cv.get('total_drowsy_seconds') or 0) // 60}분), "
+            f"집중 이탈 {distraction}회({(cv.get('total_distraction_seconds') or 0) // 60}분)가 감지되었습니다.")
+
+
 class DashboardService:
     def build_execution_rate(self, user_id: int, data: dict) -> ExecutionRateResponse:
         return ExecutionRateResponse(
@@ -49,7 +57,7 @@ class DashboardService:
     def extract_pattern(self, user_id: int, cv_data: dict) -> PatternResponse:
         return PatternResponse(
             user_id=user_id,
-            pattern_summary=cv_data.get("pattern_summary", ""),
+            pattern_summary=cv_data.get("pattern_summary") or _pattern_text(cv_data),
         )
 
     def calculate_streak(self, user_id: int, sessions: list[dict]) -> StreakResponse:
