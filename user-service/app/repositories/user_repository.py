@@ -99,8 +99,17 @@ class UserRepository:
         ) is not None
 
     def create_friend_request(self, requester_id: int, target_user_id: int) -> FriendRequest:
-        req = FriendRequest(requester_id=requester_id, target_user_id=target_user_id)
-        self.db.add(req)
+        # (requester, target) 유니크 제약 때문에, 거절/삭제 후 재요청은 기존 행을 pending 으로 되살린다
+        req = (
+            self.db.query(FriendRequest)
+            .filter(FriendRequest.requester_id == requester_id, FriendRequest.target_user_id == target_user_id)
+            .first()
+        )
+        if req:
+            req.status = "pending"
+        else:
+            req = FriendRequest(requester_id=requester_id, target_user_id=target_user_id)
+            self.db.add(req)
         self.db.commit()
         self.db.refresh(req)
         return req

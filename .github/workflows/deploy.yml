@@ -73,7 +73,7 @@ jobs:
 
           ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
               -o ServerAliveInterval=30 -o ServerAliveCountMax=40 \
-              "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
+              "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE' | tee deploy.log
           set -euo pipefail
           cd ~/app
 
@@ -90,21 +90,36 @@ jobs:
           test -f .env || { echo "::error::deploy/.env 가 없습니다"; exit 1; }
 
           # 바뀐 레이어만 다시 빌드된다 (캐시). 1 vCPU 라 몇 분 걸릴 수 있다.
-          docker compose --profile app up -d --build --remove-orphans
+          docker compose --profile app up -d --build --remove-orphans </dev/null
           docker image prune -f >/dev/null
 
           # git reset --hard 는 Caddyfile 을 새 파일로 교체한다. 단일 파일 bind mount 는
           # 옛 파일을 계속 붙잡고 있어서 reload 로는 새 설정이 읽히지 않는다.
           # 컨테이너가 보는 파일과 달라졌을 때만 Caddy 를 재시작한다 (몇 초 끊김).
           host_sum=$(md5sum Caddyfile | cut -d' ' -f1)
-          cont_sum=$(docker compose exec -T caddy md5sum /etc/caddy/Caddyfile | cut -d' ' -f1)
+          cont_sum=$(docker compose exec -T caddy md5sum /etc/caddy/Caddyfile </dev/null | cut -d' ' -f1)
           if [ "$host_sum" != "$cont_sum" ]; then
             echo "Caddyfile 변경 감지 -> caddy 재시작"
-            docker compose restart caddy
+            docker compose restart caddy </dev/null
             sleep 5
           fi
 
-          # 기동 확인: 프론트 200, API(게이트웨이) 200 이어야 한다
+          # DB 마이그레이션 (Alembic). 코드가 바뀌어도 DB 가 안 바뀌면 500/503 이 난다.
+          # 이미 stamp 된 DB 에는 멱등이다. 한 번도 stamp 안 된 DB 는 건드리지 않고 경고만 낸다
+          # (새로 만든 DB 는 앱의 create_all 이 만든 상태라 0001 을 다시 돌리면 실패한다).
+          mig_fail=0
+          for svc in auth block calendar room session user; do
+            cur=$(docker compose exec -T "$svc-service" alembic current </dev/null 2>/dev/null | grep -oE '^[a-z][0-9]{3}' | head -1 || true)
+            if [ -z "$cur" ]; then
+              echo "WARN $svc: alembic 버전 기록이 없어 마이그레이션을 건너뜀 (README 의 stamp 절차 참고)"
+              continue
+            fi
+            if docker compose exec -T "$svc-service" alembic upgrade head </dev/null 2>&1 | tail -2; then :; else mig_fail=1; fi
+            echo "MIGR $svc: $(docker compose exec -T "$svc-service" alembic current </dev/null 2>/dev/null | grep -oE '^[a-z][0-9]{3}.*' | head -1)"
+          done
+          [ "$mig_fail" = 0 ] || { echo "FAIL DB 마이그레이션 실패"; exit 1; }
+
+          # 기동 확인: 프론트(/login) 200, API(게이트웨이) 200 이어야 한다
           check() {
             for i in $(seq 1 30); do
               code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
@@ -114,15 +129,19 @@ jobs:
             echo "FAIL $1 -> $code (기대 $2)"; return 1
           }
           ok=0
-          check http://localhost/                        200 || ok=1
+          check http://localhost/login                   200 || ok=1
           check http://localhost/backend/auth/oauth/url  200 || ok=1
 
           if [ "$ok" != 0 ]; then
             echo "--- 종료된 컨테이너"
-            docker compose --profile app ps --format '{{.Name}} {{.Status}}' | grep -v ' Up ' || true
+            docker compose --profile app ps --format '{{.Name}} {{.Status}}' </dev/null | grep -v ' Up ' || true
             echo "--- 최근 로그"
-            docker compose --profile app logs --tail=20 gateway auth-service room-service || true
+            docker compose --profile app logs --tail=20 gateway auth-service room-service </dev/null || true
             exit 1
           fi
-          docker compose --profile app ps --format '{{.Name}} {{.Status}}'
+          docker compose --profile app ps --format '{{.Name}} {{.Status}}' </dev/null
+          echo DEPLOY_COMPLETE
           REMOTE
+
+          # 원격 스크립트가 끝까지 실행됐는지 확인한다 (중간에 끊겨도 성공으로 보이는 것을 막는다)
+          grep -q '^DEPLOY_COMPLETE$' deploy.log || { echo "::error::배포 스크립트가 끝까지 실행되지 않았습니다"; exit 1; }

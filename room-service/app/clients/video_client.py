@@ -3,7 +3,7 @@ import httpx
 from app.core.config import settings
 from app.core.exceptions import RoomVideoUnavailable
 
-TOKEN_TTL_SECONDS = 2 * 3600
+TOKEN_TTL_SECONDS = 6 * 3600
 MAX_PARTICIPANTS = 9  # websocket manager 의 정원과 동일
 
 

@@ -95,6 +95,25 @@ curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend
 curl -s -o /dev/null -w "%{http_code}\n" https://jolgsm.https.gsmsv.site/backend/block-rules      # 401 이면 정상 (인증 필요)
 ```
 
+## DB 마이그레이션 (Alembic)
+
+auth / block / calendar / room / session / user 서비스는 `migrations/` 로 스키마를 관리한다.
+**배포 워크플로우가 컨테이너를 띄운 뒤 `alembic upgrade head` 를 자동으로 실행한다.**
+코드가 새 컬럼을 쓰는데 DB 만 안 바뀌면 `Unknown column ...` 으로 500/503 이 나기 때문이다.
+
+처음 한 번은 **이미 만들어진 DB 에 버전 기록(stamp)** 을 남겨야 한다.
+(`create_all` 로 만들어진 DB 에 0001 을 다시 돌리면 "table already exists" 로 실패한다.)
+배포 로그에 `WARN <서비스>: alembic 버전 기록이 없어 ...` 가 보이면 아래를 실행한다.
+
+```bash
+cd ~/app/back_end/deploy
+# 서비스별 0001 리비전: auth=a001 block=f001 calendar=e001 room=d001 session=c001 user=b001
+docker compose exec -T auth-service alembic stamp a001
+docker compose exec -T session-service alembic stamp c001 && docker compose exec -T session-service alembic upgrade head
+```
+
+마이그레이션 전에는 DB 백업을 만들어 둔다 (DB VM 에서 `mysqldump`, 아래 운영 메모 참고).
+
 ## 운영 메모
 
 - **VM 만료**: GSM SV 는 약 3주마다 "연장"을 눌러야 한다. **APP, DB 두 VM 모두.**

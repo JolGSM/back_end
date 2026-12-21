@@ -39,7 +39,7 @@ class AuthService:
                     raise AuthOAuthFailed()
 
         access_token = self._create_token(user.user_id, nickname=nickname, minutes=settings.jwt_access_expire_minutes)
-        refresh_token = self._create_token(user.user_id, "refresh", days=settings.jwt_refresh_expire_days)
+        refresh_token = self._create_token(user.user_id, "refresh", nickname=nickname, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
     def refresh(self, refresh_token: str) -> TokenResponse:
@@ -48,13 +48,17 @@ class AuthService:
             if payload.get("type") == "access":  # untyped = legacy refresh token
                 raise AuthTokenInvalid()
             user_id = payload["user_id"]
+            nickname = payload.get("nickname", "")
         except (JWTError, KeyError):
             raise AuthTokenInvalid()
-        user = self.repo.get_by_id(user_id)
-        if not user:
-            raise AuthTokenInvalid()
-        access_token = self._create_token(user_id, nickname=user.nickname, minutes=settings.jwt_access_expire_minutes)
-        new_refresh_token = self._create_token(user_id, "refresh", days=settings.jwt_refresh_expire_days)
+        if not nickname:
+            # 닉네임이 없던 시절에 발급된 refresh token 은 DB 에서 보충한다
+            user = self.repo.get_by_id(user_id)
+            if not user:
+                raise AuthTokenInvalid()
+            nickname = user.nickname
+        access_token = self._create_token(user_id, nickname=nickname, minutes=settings.jwt_access_expire_minutes)
+        new_refresh_token = self._create_token(user_id, "refresh", nickname=nickname, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=new_refresh_token)
 
     def _create_token(self, user_id: int, kind: str = "access", nickname: str = "", minutes: int = 0, days: int = 0) -> str:
