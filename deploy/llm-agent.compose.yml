@@ -1,0 +1,36 @@
+# LLM 에이전트(ai_dp/llm-agent) — DB VM 에서 단독 실행한다. (앱 VM 은 메모리/디스크가 부족)
+#   소스: https://github.com/JolGSM/ai_dp 의 llm-agent/ 를 DB VM 의 ~/llm-agent 에 둔다 (DB VM 에 git 이 없어 scp 로 복사).
+#   실행: cd ~/app/deploy && docker compose -f llm-agent.compose.yml up -d --build
+#   앱 VM 의 deploy/.env 에 AI_SERVER_URL=http://<DB VM 내부 IP>:8011 을 넣으면 ai-service 가 이 서버를 쓴다.
+#
+# 필요한 환경변수 (DB VM 의 deploy/.env):
+#   JWT_SECRET_KEY  백엔드와 동일한 값
+#   LLM_MODEL       provider/model 형식. 예) google_genai/gemini-2.0-flash , anthropic/claude-sonnet-5-5
+#   LLM_API_KEY     위 provider 의 API 키
+# (기본값인 Ollama 7.8B 는 학교 VM 사양으로 돌릴 수 없다)
+
+services:
+  llm-agent:
+    build: ${LLM_AGENT_DIR:-/home/ubuntu/llm-agent}
+    restart: unless-stopped
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
+      LLM_MODEL: ${LLM_MODEL:?deploy/.env 에 LLM_MODEL 필요}
+      LLM_API_KEY: ${LLM_API_KEY:?deploy/.env 에 LLM_API_KEY 필요}
+    ports: ["8011:8011"]
+    mem_limit: 512m   # DB VM 의 MySQL 을 보호
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8011/docs', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+# GSM SV VM 의 MTU 가 1400 이라 외부 API(TLS) 호출이 끊기지 않게 맞춘다 (docker-compose.yml 과 동일)
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1400"
