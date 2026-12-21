@@ -26,7 +26,7 @@ def get_oauth_url():
         "client_id": settings.datagsm_client_id,
         "redirect_uri": settings.datagsm_redirect_uri,
         "response_type": "code",
-        "state": secrets.token_urlsafe(32),
+"state": secrets.token_urlsafe(32),
         "code_challenge": code_challenge,
         "code_challenge_method": "S256",
     })
