@@ -131,3 +131,30 @@ def test_get_session_fail_when_forbidden(client):
         res = client.get("/sessions/10")
     assert res.status_code == 403
     assert res.json()["error"]["code"] == "SESSION_FORBIDDEN"
+
+
+def test_end_session_fail_when_already_ended(client):
+    session = make_session(status="ended", ended_at=NOW)
+    with patch("app.services.session_service.SessionRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = session
+        res = client.post("/sessions/10/end")
+    assert res.status_code == 409
+    MockRepo.return_value.update.assert_not_called()
+
+
+def test_pause_caps_overlong_and_negative_elapsed(client):
+    from datetime import timedelta
+    from app.services.session_service import MAX_SEGMENT_SECONDS
+    for started, expected in [(NOW - timedelta(days=3), MAX_SEGMENT_SECONDS), (NOW + timedelta(hours=1), 0)]:
+        session = make_session(status="in_progress", started_at=started)
+        with patch("app.services.session_service.SessionRepository") as MockRepo:
+            MockRepo.return_value.get_by_id.return_value = session
+            MockRepo.return_value.update.return_value = make_session(status="paused")
+            client.post("/sessions/10/pause")
+        assert MockRepo.return_value.update.call_args.kwargs["total_study_seconds"] == expected
+
+
+def test_utc_datetime_restores_tz():
+    from app.models.session import UTCDateTime
+    naive = datetime(2026, 1, 1, 12, 0)
+    assert UTCDateTime().process_result_value(naive, None).tzinfo is timezone.utc

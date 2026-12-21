@@ -55,7 +55,7 @@ async def daily_feedback(
 
 @router.get("/feedback", response_model=SuccessResponse[FeedbackListResponse])
 def get_feedback_history(
-    type: str | None = Query(default=None),
+    type: str | None = Query(default=None, pattern="^(schedule|session|daily)$"),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=10, ge=1, le=100),
     user_id: int = Depends(get_current_user),

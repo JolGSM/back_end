@@ -12,6 +12,14 @@ class CalendarEventNotFound(JolGsmException):
             status_code=404
         )
 
+class InvalidEventRange(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="CALENDAR_INVALID_RANGE",
+            message="종료 시간은 시작 시간보다 늦어야 합니다.",
+            status_code=400
+        )
+
 class CalendarForbidden(JolGsmException):
     def __init__(self):
         super().__init__(

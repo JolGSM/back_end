@@ -17,7 +17,7 @@ def get_my_profile(
     service = UserService(db)
     result = service.get_or_create_profile(
         user_id=payload["user_id"],
-        nickname=payload.get("nickname", f"user_{payload['user_id']}"),
+        nickname=str(payload.get("nickname") or f"user_{payload['user_id']}")[:100],
     )
     return SuccessResponse(data=result)
 
@@ -35,7 +35,7 @@ def update_my_profile(
 
 @router.get("/search", response_model=SuccessResponse[list[UserSearchResult]])
 def search_users(
-    nickname: str = Query(...),
+    nickname: str = Query(..., min_length=1, max_length=100),
     user_id: int = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

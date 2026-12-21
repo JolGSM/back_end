@@ -23,8 +23,8 @@ async def get_meals(
 @router.get("/timetable/week", response_model=SuccessResponse[WeekTimetableResponse])
 async def get_week_timetable(
     start_date: date_cls | None = Query(default=None),
-    grade: int = Query(...),
-    class_nm: int = Query(...),
+    grade: int = Query(..., ge=1, le=3),
+    class_nm: int = Query(..., ge=1, le=20),
     user_id: int = Depends(get_current_user),
 ):
     if start_date is None:
@@ -38,8 +38,8 @@ async def get_week_timetable(
 @router.get("/timetable", response_model=SuccessResponse[TimetableResponse])
 async def get_timetable(
     date: date_cls | None = Query(default=None),
-    grade: int = Query(...),
-    class_nm: int = Query(...),
+    grade: int = Query(..., ge=1, le=3),
+    class_nm: int = Query(..., ge=1, le=20),
     user_id: int = Depends(get_current_user),
 ):
     if date is None:

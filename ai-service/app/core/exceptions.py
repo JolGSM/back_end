@@ -15,6 +15,11 @@ class CvSessionNotFound(JolGsmException):
         super().__init__(code="CV_SESSION_NOT_FOUND", message="해당 세션의 CV 데이터가 없습니다.", status_code=404)
 
 
+class CvForbidden(JolGsmException):
+    def __init__(self):
+        super().__init__(code="CV_FORBIDDEN", message="다른 사용자의 CV 데이터에는 접근할 수 없습니다.", status_code=403)
+
+
 class LlmFeedbackNotFound(JolGsmException):
     def __init__(self):
         super().__init__(code="LLM_FEEDBACK_NOT_FOUND", message="피드백을 찾을 수 없습니다.", status_code=404)

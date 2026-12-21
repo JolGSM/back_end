@@ -70,8 +70,9 @@ def test_get_execution_rate_default_date(client):
          patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=[]):
         res = client.get("/executions")
     assert res.status_code == 200
-    from datetime import date
-    assert res.json()["data"]["date"] == str(date.today())
+    from datetime import datetime
+    from app.services.execution_service import KST
+    assert res.json()["data"]["date"] == str(datetime.now(KST).date())
 
 
 # --- ExecutionService 단위 테스트 ---
@@ -84,7 +85,7 @@ def test_service_filters_by_date():
     svc = ExecutionService()
     sessions = [
         {"status": "ended", "started_at": "2026-07-08T09:00:00"},
-        {"status": "ended", "started_at": "2026-07-07T23:00:00"},  # 다른 날짜
+        {"status": "ended", "started_at": "2026-07-07T10:00:00"},  # 다른 날짜 (KST 07-07)
     ]
     result = svc.calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
     assert result["completed_count"] == 1
@@ -94,7 +95,7 @@ def test_service_filters_with_timezone():
     svc = ExecutionService()
     sessions = [
         {"status": "ended", "started_at": "2026-07-08T09:00:00+00:00"},
-        {"status": "ended", "started_at": "2026-07-08T00:00:00+09:00"},  # UTC 기준 2026-07-07
+        {"status": "ended", "started_at": "2026-07-07T23:00:00+09:00"},  # KST 기준 2026-07-07
     ]
     result = svc.calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
     assert result["completed_count"] == 1
@@ -105,3 +106,27 @@ def test_service_missing_started_at():
     sessions = [{"status": "ended"}]  # started_at 없음
     result = svc.calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
     assert result["completed_count"] == 0
+
+
+def test_execution_rate_capped_and_kst_date(client):
+    events = [{"event_id": 1}]
+    sessions = [
+        # 2026-07-07T16:00Z == 2026-07-08 01:00 KST
+        {"status": "ended", "started_at": "2026-07-07T16:00:00+00:00"},
+        {"status": "ended", "started_at": "2026-07-08T01:00:00+00:00"},
+    ]
+    with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=events), \
+         patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=sessions):
+        res = client.get("/executions?date=2026-07-08")
+    assert res.json()["data"]["completed_count"] == 2
+    assert res.json()["data"]["execution_rate"] == 100.0
+
+
+def test_execution_rate_capped_and_kst_date():
+    sessions = [
+        {"status": "ended", "started_at": "2026-07-07T16:00:00+00:00"},  # 07-08 01:00 KST
+        {"status": "ended", "started_at": "2026-07-08T01:00:00+00:00"},
+    ]
+    result = ExecutionService().calculate_execution_rate(1, date(2026, 7, 8), [{}], sessions)
+    assert result["completed_count"] == 2
+    assert result["execution_rate"] == 100.0
