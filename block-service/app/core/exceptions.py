@@ -19,3 +19,11 @@ class BlockRuleForbidden(JolGsmException):
             message="해당 차단 규칙에 접근 권한이 없습니다.",
             status_code=403
         )
+
+class BlockRuleDuplicate(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="BLOCK_RULE_DUPLICATE",
+            message="이미 등록된 차단 규칙입니다.",
+            status_code=409
+        )
