@@ -221,3 +221,13 @@ def test_manager_register_capacity_and_cleanup():
     for ws in sockets[:9]:
         m.disconnect(5, ws)
     assert 5 not in m._rooms and not user_connections
+
+
+def test_missing_token_returns_401():
+    saved = app.dependency_overrides.pop(get_current_user, None)
+    try:
+        res = TestClient(app).get("/rooms")
+    finally:
+        if saved:
+            app.dependency_overrides[get_current_user] = saved
+    assert res.status_code == 401

@@ -50,6 +50,7 @@ class MessageResponse(BaseModel):
 
 class JoinResponse(BaseModel):
     join_token: str
+    room_url: str | None = None  # 프론트가 방 이름으로 URL 을 추측하지 않도록 내려준다
 
 
 class JoinRequest(BaseModel):

@@ -1,10 +1,21 @@
-from fastapi import Depends
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 from app.core.config import settings
 from app.core.exceptions import AuthTokenInvalid
 
-bearer_scheme = HTTPBearer()
+
+class _Bearer(HTTPBearer):
+    """토큰이 없으면 403 대신 401 을 반환한다(프론트의 토큰 갱신 로직이 401 만 처리)."""
+
+    async def __call__(self, request: Request):
+        try:
+            return await super().__call__(request)
+        except HTTPException:
+            raise AuthTokenInvalid()
+
+
+bearer_scheme = _Bearer()
 
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> int:

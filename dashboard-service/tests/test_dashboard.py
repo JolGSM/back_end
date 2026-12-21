@@ -48,8 +48,8 @@ def test_get_execution_rate_service_unavailable(client):
 
 def test_get_activity_stats_success(client):
     mock_sessions = [
-        {"total_study_seconds": 3600},
-        {"total_study_seconds": 1800},
+        {"status": "ended", "total_study_seconds": 3600},
+        {"status": "ended", "total_study_seconds": 1800},
     ]
     with patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=mock_sessions):
         res = client.get("/dashboard/activity-stats")
@@ -128,7 +128,11 @@ def test_service_calculate_activity_stats_empty():
 
 def test_service_calculate_activity_stats_averages():
     svc = DashboardService()
-    sessions = [{"total_study_seconds": 100}, {"total_study_seconds": 200}]
+    sessions = [
+        {"status": "ended", "total_study_seconds": 100},
+        {"status": "ended", "total_study_seconds": 200},
+        {"status": "in_progress", "total_study_seconds": 0},  # 미종료 세션은 제외
+    ]
     result = svc.calculate_activity_stats(1, sessions)
     assert result.total_study_seconds == 300
     assert result.session_count == 2
@@ -168,3 +172,13 @@ def test_streak_uses_kst_dates():
     r = dashboard_service.calculate_streak(1, sessions)
     assert r.longest_streak == 2
     assert str(r.last_session_date) == "2026-07-08"
+
+
+def test_missing_token_returns_401():
+    # 토큰이 없으면 403 이 아닌 401 이어야 프론트가 토큰 갱신/로그인 이동을 처리할 수 있다
+    saved = app.dependency_overrides.pop(get_current_user)
+    try:
+        res = TestClient(app).get("/dashboard/activity-stats")
+    finally:
+        app.dependency_overrides[get_current_user] = saved
+    assert res.status_code == 401

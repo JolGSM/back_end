@@ -34,8 +34,10 @@ class DashboardService:
         )
 
     def calculate_activity_stats(self, user_id: int, sessions: list[dict]) -> ActivityStatsResponse:
-        total_seconds = sum((s.get("total_study_seconds") or 0) for s in sessions)
-        session_count = len(sessions)
+        # 진행 중/일시정지 세션은 시간이 아직 누적되지 않아 평균을 왜곡하므로 종료된 세션만 센다
+        ended = [s for s in sessions if s.get("status") == "ended"]
+        total_seconds = sum((s.get("total_study_seconds") or 0) for s in ended)
+        session_count = len(ended)
         average = total_seconds / session_count if session_count > 0 else 0.0
         return ActivityStatsResponse(
             user_id=user_id,

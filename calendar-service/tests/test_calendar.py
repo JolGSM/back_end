@@ -68,7 +68,7 @@ def test_create_event_fail_when_unauthenticated():
         "end_at": NOW.isoformat(),
     })
     app.dependency_overrides[get_current_user] = lambda: 1
-    assert res.status_code == 403
+    assert res.status_code == 401
 
 
 def test_get_events_success(client):

@@ -78,11 +78,13 @@ class RoomService:
                     pwd_context.verify, password, room.password_hash
                 ):
                     raise RoomInvalidPassword()
-        result = await video_client.create_video_token(room.name)
+        result = await video_client.create_video_token(
+            room_id, room.name, user_id, is_owner=room.owner_id == user_id
+        )
         if not isinstance(result, dict) or "token" not in result:
             raise RoomVideoUnavailable()
         manager.allow(room_id, user_id)
-        return JoinResponse(join_token=result["token"])
+        return JoinResponse(join_token=result["token"], room_url=result.get("room_url") or None)
 
     async def create_invite(self, room_id: int, inviter_id: int,
                             friend_user_id: int, token: str) -> InviteResponse:
