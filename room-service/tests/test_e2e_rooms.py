@@ -4,8 +4,9 @@ import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "1234")
 os.environ.setdefault("DATABASE_URL", "mysql+pymysql://placeholder:placeholder@localhost/room_db")
-os.environ.setdefault("VIDEO_API_KEY", "test-api-key")
-os.environ.setdefault("VIDEO_API_URL", "https://api.daily.co/v1")
+os.environ.setdefault("LIVEKIT_URL", "wss://test.livekit.cloud")
+os.environ.setdefault("LIVEKIT_API_KEY", "test-key")
+os.environ.setdefault("LIVEKIT_API_SECRET", "test-secret-test-secret-test-secret")
 
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock

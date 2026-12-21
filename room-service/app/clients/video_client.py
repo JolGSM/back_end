@@ -1,57 +1,44 @@
+"""LiveKit 입장 토큰 발급.
+
+LiveKit 은 방을 미리 만들 필요가 없다(처음 접속할 때 자동 생성). 서버는 API Key/Secret 으로
+서명한 JWT 를 발급하기만 하면 되고, 외부 API 호출이 없다.
+방 이름은 id 로만 만든다 — 사용자 입력 이름은 중복될 수 있어 서로 다른 방이 통화방을 공유하게 된다.
+"""
 import time
-import httpx
+
+from jose import jwt
+
 from app.core.config import settings
 from app.core.exceptions import RoomVideoUnavailable
 
 TOKEN_TTL_SECONDS = 6 * 3600
-MAX_PARTICIPANTS = 9  # websocket manager 의 정원과 동일
 
 
 def video_room_name(room_id: int, name: str) -> str:
-    # 사용자 입력 이름은 중복/비허용 문자가 가능해 서로 다른 방이 통화방을 공유하게 되므로 id 로만 만든다
     return f"jolgsm-{room_id}"
 
 
-def _headers() -> dict:
-    return {"Authorization": f"Bearer {settings.video_api_key}"}
-
-
-async def ensure_room(client: httpx.AsyncClient, name: str) -> str:
-    """Daily 방이 없으면 만든다. 이미 있으면 그대로 쓰고 방 URL 을 돌려준다.
-
-    private 방이라 토큰 없이는 입장할 수 없다(앱의 비밀번호/초대 검사를 URL 로 우회 불가).
-    """
-    response = await client.post(
-        f"{settings.video_api_url}/rooms",
-        headers=_headers(),
-        json={
-            "name": name,
-            "privacy": "private",
-            "properties": {"max_participants": MAX_PARTICIPANTS},
-        },
-    )
-    if response.status_code == 400:  # 이미 존재하는 방일 수 있으므로 조회로 확인한다
-        response = await client.get(f"{settings.video_api_url}/rooms/{name}", headers=_headers())
-    response.raise_for_status()
-    return response.json().get("url", "")
-
-
 async def create_video_token(room_id: int, room_name: str, user_id: int, is_owner: bool) -> dict:
-    name = video_room_name(room_id, room_name)
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            room_url = await ensure_room(client, name)
-            response = await client.post(
-                f"{settings.video_api_url}/meeting-tokens",
-                headers=_headers(),
-                json={"properties": {
-                    "room_name": name,
-                    "user_id": str(user_id),
-                    "is_owner": is_owner,
-                    "exp": int(time.time()) + TOKEN_TTL_SECONDS,
-                }},
-            )
-            response.raise_for_status()
-            return {**response.json(), "room_url": room_url}
-    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError, ValueError):
+    """{"token": LiveKit JWT, "room_url": LiveKit 서버 wss 주소} 를 돌려준다."""
+    if not (settings.livekit_url and settings.livekit_api_key and settings.livekit_api_secret):
         raise RoomVideoUnavailable()
+    now = int(time.time())
+    claims = {
+        "iss": settings.livekit_api_key,
+        "sub": str(user_id),  # 프론트가 참가자를 user_id 로 구분한다
+        "nbf": now - 10,
+        "exp": now + TOKEN_TTL_SECONDS,
+        "video": {
+            "room": video_room_name(room_id, room_name),
+            "roomJoin": True,
+            "canPublish": True,
+            "canSubscribe": True,
+            "canPublishData": True,
+            "roomAdmin": bool(is_owner),
+        },
+    }
+    try:
+        token = jwt.encode(claims, settings.livekit_api_secret, algorithm="HS256")
+    except Exception:
+        raise RoomVideoUnavailable()
+    return {"token": token, "room_url": settings.livekit_url}

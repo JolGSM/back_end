@@ -82,7 +82,7 @@ docker compose --profile app up -d --build frontend
 | `DATAGSM_CLIENT_ID` / `_SECRET` | DataGSM 콘솔 CLIENT 의 값. 로그인 전체가 여기 달림 |
 | `DATAGSM_REDIRECT_URI` | `https://jolgsm.https.gsmsv.site/callback`. DataGSM 클라이언트에 **같은 주소를 등록**해야 함 |
 | `DATAGSM_API_KEY` | 급식/시간표 (school-service). DataGSM 사이트 APIKEY 메뉴에서 발급. 비면 해당 기능만 동작 안 함 |
-| `VIDEO_API_KEY` | Daily.co 키 (room-service). 비면 `/rooms/{id}/join` 이 503 |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | LiveKit Cloud 프로젝트 값 (room-service). 비면 `/rooms/{id}/join` 이 503 |
 
 > `llm-server` 는 레포에서 삭제되었다(`llm-agent` 연동 준비 중). 그래서 이 배포에는 LLM 서버가 없고,
 > `ai-service` 의 LLM 호출은 연동이 끝나기 전까지 동작하지 않는다. 연동 후 compose 에 서비스를 추가한다.

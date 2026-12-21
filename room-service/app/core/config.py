@@ -5,8 +5,9 @@ class Settings(BaseSettings):
 
     database_url: str
     jwt_secret_key: str
-    video_api_key: str | None = None
-    video_api_url: str = "https://api.daily.co/v1"
+    livekit_url: str | None = None  # wss://<project>.livekit.cloud
+    livekit_api_key: str | None = None
+    livekit_api_secret: str | None = None
     user_service_url: str = "http://user-service:8009"
 
 settings = Settings()
