@@ -77,6 +77,16 @@ async def join_room(
     return SuccessResponse(data=result)
 
 
+@router.delete("/{room_id}", status_code=204)
+async def delete_room(
+    room_id: int,
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    service = RoomService(db)
+    await service.delete_room(room_id, user_id)
+
+
 @router.post("/{room_id}/invites", response_model=SuccessResponse[InviteResponse], status_code=201)
 async def create_invite(
     room_id: int,

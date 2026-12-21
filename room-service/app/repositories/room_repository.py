@@ -49,6 +49,10 @@ class RoomRepository:
         room.is_active = False
         self.db.commit()
 
+    def delete(self, room: Room) -> None:
+        self.db.delete(room)
+        self.db.commit()
+
     def create_invite(self, room_id: int, room_name: str, inviter_id: int,
                       invitee_id: int, inviter_nickname: str) -> RoomInvite:
         invite = RoomInvite(

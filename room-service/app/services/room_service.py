@@ -2,7 +2,7 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.exceptions import (
     RoomNotFound, RoomPasswordRequired, RoomInvalidPassword,
-    RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull,
+    RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull, RoomForbidden,
 )
 from app.repositories.room_repository import RoomRepository
 from app.schemas.room import (
@@ -116,3 +116,13 @@ class RoomService:
     def get_received_invites(self, user_id: int) -> list[ReceivedInviteResponse]:
         invites = self.repo.get_pending_invites(user_id)
         return [ReceivedInviteResponse.model_validate(inv) for inv in invites]
+
+    async def delete_room(self, room_id: int, user_id: int) -> None:
+        from app.routers.websocket import manager
+        room = self.repo.get_by_id(room_id)
+        if not room:
+            raise RoomNotFound()
+        if room.owner_id != user_id:
+            raise RoomForbidden()
+        await manager.broadcast(room_id, {"type": "room:deleted", "room_id": room_id})
+        self.repo.delete(room)
