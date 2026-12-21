@@ -18,7 +18,7 @@
 	# CSP: 프론트는 외부 서버로 요청하지 않으므로 self 만 허용한다.
 	#   - script-src 'unsafe-inline': Next.js 가 인라인 스크립트(hydration)를 쓴다.
 	#   - connect-src wss://: 방 채팅 웹소켓 (/ws/rooms/*)
-	#   - Daily.co(화상통화): daily-js 가 *.daily.co, *.dailywebrtc.com/.net 에서 스크립트를 받고
+	#   - Daily call object 는 'unsafe-eval' + blob: 이 필요 (avoidEval 로 대체 가능). Daily.co(화상통화): daily-js 가 *.daily.co, *.dailywebrtc.com/.net 에서 스크립트를 받고
 	#     웹소켓/API 로 연결한다. 이 도메인을 빼면 영상이 안 붙는다.
 	#     (https://docs.daily.co/docs/guides/privacy-and-security/content-security-policy)
 	#   - ONNX/WASM 모델을 브라우저에서 돌리게 되면 script-src 에 'wasm-unsafe-eval' 추가 필요
@@ -29,7 +29,7 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' wss://jolgsm.https.gsmsv.site https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net wss://*.daily.co wss://*.dailywebrtc.com wss://*.dailywebrtc.net; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' wss://jolgsm.https.gsmsv.site https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net wss://*.daily.co wss://*.dailywebrtc.com wss://*.dailywebrtc.net; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		-Server
 		-X-Powered-By
 	}
