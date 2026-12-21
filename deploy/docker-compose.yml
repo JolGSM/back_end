@@ -1,0 +1,240 @@
+# JolGSM 배포용 compose
+#
+# 프로필로 1대 / 2대 구성을 모두 지원한다.
+#
+#   [1대]  모든 컨테이너를 한 VM 에서
+#     docker compose --profile db --profile app up -d
+#     -> .env 의 DB_HOST=mysql
+#
+#   [2대]  DB VM 과 APP VM 을 분리
+#     DB  VM:  docker compose --profile db up -d
+#     APP VM:  docker compose --profile app up -d
+#     -> APP VM 의 .env 에서 DB_HOST=<DB VM 사설 IP>
+#        DB VM 에서는 mysql/rabbitmq 포트를 사설망에만 노출해야 한다.
+#
+# 원본 docker-compose.yml 과의 차이:
+#   - MySQL 컨테이너 7개 -> 1개 (DB 7개를 한 인스턴스에 담음, 메모리 2.8GB -> 0.6GB)
+#   - 서비스별 .env 파일 대신 이 디렉터리의 .env 하나에서 주입
+#   - 호스트 포트 노출 제거 (Caddy 를 통해서만 접근)
+#   - 재시작 정책, 헬스체크, 메모리 제한 추가
+
+name: jolgsm
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-svc-mem: &svc-mem
+  deploy:
+    resources:
+      limits:
+        memory: 256M
+
+services:
+  # ========================= 프록시 =========================
+  caddy:
+    image: caddy:2-alpine
+    profiles: [app]
+    <<: *restart
+    ports:
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [gateway, frontend]
+
+  # ======================== 프론트엔드 =======================
+  frontend:
+    profiles: [app]
+    <<: *restart
+    build:
+      context: ../../front_end
+      dockerfile: ../back_end/deploy/frontend.Dockerfile
+    environment:
+      # NEXT_PUBLIC_API_URL 은 비워둔다.
+      # 비우면 프론트가 상대경로로 호출하므로 Caddy 가 같은 오리진에서
+      # 백엔드로 넘겨준다. IP 를 빌드에 박지 않아도 되는 게 핵심이다.
+      NODE_ENV: production
+      PORT: "3000"
+    expose: ["3000"]
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  # ========================= 게이트웨이 ======================
+  gateway:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../gateway
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8001
+      CALENDAR_SERVICE_URL: http://calendar-service:8002
+      SESSION_SERVICE_URL: http://session-service:8003
+      EXECUTION_SERVICE_URL: http://execution-service:8004
+      DASHBOARD_SERVICE_URL: http://dashboard-service:8005
+      BLOCK_SERVICE_URL: http://block-service:8006
+      ROOM_SERVICE_URL: http://room-service:8007
+      SCHOOL_SERVICE_URL: http://school-service:8008
+      USER_SERVICE_URL: http://user-service:8009
+      AI_SERVICE_URL: http://ai-service:8010
+    expose: ["8000"]
+
+  # ========================= 서비스들 ========================
+  auth-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../auth-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/auth_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      DATAGSM_CLIENT_ID: ${DATAGSM_CLIENT_ID}
+      DATAGSM_CLIENT_SECRET: ${DATAGSM_CLIENT_SECRET}
+      DATAGSM_REDIRECT_URI: ${DATAGSM_REDIRECT_URI}
+    expose: ["8001"]
+
+  calendar-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../calendar-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/calendar_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    expose: ["8002"]
+
+  session-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../session-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/session_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${DB_HOST}:5672/
+    expose: ["8003"]
+
+  execution-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../execution-service
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    expose: ["8004"]
+
+  dashboard-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../dashboard-service
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    expose: ["8005"]
+
+  block-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../block-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/block_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    expose: ["8006"]
+
+  room-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../room-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/room_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      VIDEO_API_KEY: ${VIDEO_API_KEY}
+    expose: ["8007"]
+
+  school-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../school-service
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      NEIS_API_KEY: ${NEIS_API_KEY}
+      NEIS_ATPT_OFCDC_SC_CODE: ${NEIS_ATPT_OFCDC_SC_CODE}
+      NEIS_SD_SCHUL_CODE: ${NEIS_SD_SCHUL_CODE}
+    expose: ["8008"]
+
+  user-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../user-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/user_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    expose: ["8009"]
+
+  ai-service:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../ai-service
+    environment:
+      DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/ai_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      AI_SERVER_URL: http://llm-server:8011
+    expose: ["8010"]
+
+  llm-server:
+    profiles: [app]
+    <<: [*restart, *svc-mem]
+    build: ../llm-server
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
+      OLLAMA_MODEL: ${OLLAMA_MODEL}
+    expose: ["8011"]
+
+  # ====================== 데이터 계층 ========================
+  mysql:
+    image: mysql:8.0
+    profiles: [db]
+    <<: *restart
+    command:
+      # 4GB VM 기준 튜닝. 기본값으로 두면 버퍼풀만 128MB + 오버헤드가 커진다.
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=150
+      - --performance-schema=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: auth_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    # 2대 구성: DB VM(jolgsm-db) 의 사설 IP 에만 바인딩해서 외부 노출을 막는다.
+    ports:
+      - "10.0.0.235:3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  rabbitmq:
+    image: rabbitmq:3.13-alpine
+    profiles: [db]
+    <<: *restart
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "10.0.0.235:5672:5672"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  mysql_data:
+  caddy_data:
+  caddy_config:
