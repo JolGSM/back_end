@@ -19,7 +19,7 @@ async def exchange_code(code: str, code_verifier: str) -> str:
             )
             response.raise_for_status()
             return response.json()["access_token"]
-    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError):
+    except (httpx.HTTPError, KeyError, ValueError):
         raise AuthOAuthFailed()
 
 
@@ -32,5 +32,5 @@ async def get_userinfo(access_token: str) -> dict:
             )
             response.raise_for_status()
             return response.json()
-    except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError):
+    except (httpx.HTTPError, KeyError, ValueError):
         raise AuthOAuthFailed()

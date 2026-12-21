@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from app.schemas.dashboard import (
     ExecutionRateResponse, ActivityStatsResponse, PatternResponse,
     StreakResponse, BadgeResponse, DailySummary, WeeklyReportResponse,
@@ -11,17 +11,41 @@ _BADGES_META = [
 ]
 
 
+KST = timezone(timedelta(hours=9))
+
+
+def kst_today() -> date:
+    return datetime.now(KST).date()
+
+
+def _kst_date(iso: str) -> date:
+    dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    if dt.tzinfo is None:  # naive 는 UTC 로 간주
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(KST).date()
+
+
+def _pattern_text(cv: dict) -> str:
+    drowsy, distraction = cv.get("drowsy_count") or 0, cv.get("distraction_count") or 0
+    if not (drowsy or distraction):
+        return ""
+    return (f"졸음 {drowsy}회({(cv.get('total_drowsy_seconds') or 0) // 60}분), "
+            f"집중 이탈 {distraction}회({(cv.get('total_distraction_seconds') or 0) // 60}분)가 감지되었습니다.")
+
+
 class DashboardService:
     def build_execution_rate(self, user_id: int, data: dict) -> ExecutionRateResponse:
         return ExecutionRateResponse(
             user_id=user_id,
-            date=date.fromisoformat(data.get("date", str(date.today()))),
+            date=date.fromisoformat(data.get("date", str(kst_today()))),
             execution_rate=float(data.get("execution_rate", 0.0)),
         )
 
     def calculate_activity_stats(self, user_id: int, sessions: list[dict]) -> ActivityStatsResponse:
-        total_seconds = sum(s.get("total_study_seconds", 0) for s in sessions)
-        session_count = len(sessions)
+        # 진행 중/일시정지 세션은 시간이 아직 누적되지 않아 평균을 왜곡하므로 종료된 세션만 센다
+        ended = [s for s in sessions if s.get("status") == "ended"]
+        total_seconds = sum((s.get("total_study_seconds") or 0) for s in ended)
+        session_count = len(ended)
         average = total_seconds / session_count if session_count > 0 else 0.0
         return ActivityStatsResponse(
             user_id=user_id,
@@ -33,12 +57,12 @@ class DashboardService:
     def extract_pattern(self, user_id: int, cv_data: dict) -> PatternResponse:
         return PatternResponse(
             user_id=user_id,
-            pattern_summary=cv_data.get("pattern_summary", ""),
+            pattern_summary=cv_data.get("pattern_summary") or _pattern_text(cv_data),
         )
 
     def calculate_streak(self, user_id: int, sessions: list[dict]) -> StreakResponse:
         ended_dates = sorted(set(
-            date.fromisoformat(s["ended_at"][:10])
+            _kst_date(s["ended_at"])
             for s in sessions
             if s.get("status") == "ended" and s.get("ended_at")
         ), reverse=True)
@@ -46,7 +70,7 @@ class DashboardService:
         if not ended_dates:
             return StreakResponse(user_id=user_id, current_streak=0, longest_streak=0, last_session_date=None)
 
-        today = date.today()
+        today = kst_today()
         current = 0
         if ended_dates[0] >= today - timedelta(days=1):
             current = 1
@@ -77,7 +101,7 @@ class DashboardService:
             [s for s in sessions if s.get("status") == "ended" and s.get("ended_at")],
             key=lambda s: s["ended_at"],
         )
-        total_seconds = sum(s.get("total_study_seconds", 0) for s in ended)
+        total_seconds = sum((s.get("total_study_seconds") or 0) for s in ended)
         streak = self.calculate_streak(user_id, sessions)
 
         results = []
@@ -114,15 +138,15 @@ class DashboardService:
 
         week_sessions = [
             s for s in sessions
-            if s.get("ended_at") and start_date <= date.fromisoformat(s["ended_at"][:10]) <= end_date
+            if s.get("ended_at") and start_date <= _kst_date(s["ended_at"]) <= end_date
         ]
-        total_seconds = sum(s.get("total_study_seconds", 0) for s in week_sessions)
+        total_seconds = sum((s.get("total_study_seconds") or 0) for s in week_sessions)
         session_count = len(week_sessions)
 
         daily_study: dict[str, int] = {}
         for s in week_sessions:
-            d = s["ended_at"][:10]
-            daily_study[d] = daily_study.get(d, 0) + s.get("total_study_seconds", 0)
+            d = str(_kst_date(s["ended_at"]))
+            daily_study[d] = daily_study.get(d, 0) + (s.get("total_study_seconds") or 0)
 
         daily_summary = []
         exec_rates = []

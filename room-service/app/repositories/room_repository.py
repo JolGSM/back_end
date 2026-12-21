@@ -36,7 +36,12 @@ class RoomRepository:
         return room
 
     def get_messages(self, room_id: int) -> list[Message]:
-        return self.db.query(Message).filter(Message.room_id == room_id).all()
+        # 최신 500건만 (무제한 조회 방지), 오래된 순으로 반환
+        rows = (
+            self.db.query(Message).filter(Message.room_id == room_id)
+            .order_by(Message.message_id.desc()).limit(500).all()
+        )
+        return rows[::-1]
 
     def save_message(self, room_id: int, user_id: int, content: str) -> Message:
         message = Message(room_id=room_id, user_id=user_id, content=content)

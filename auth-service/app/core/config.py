@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,13 @@ class Settings(BaseSettings):
     datagsm_redirect_uri: str
     datagsm_oauth_base_url: str = "https://oauth.authorization.datagsm.kr"
     datagsm_resource_base_url: str = "https://oauth.resource.datagsm.kr"
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def _strong_secret(cls, v: str) -> str:
+        if len(v) < 16 or v == "your-secret-key-here":
+            raise ValueError("JWT_SECRET_KEY must be a real secret of at least 16 chars")
+        return v
 
 
 settings = Settings()

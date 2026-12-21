@@ -23,8 +23,12 @@ class CvRepository:
         self.db.refresh(event)
         return event
 
-    def get_by_session(self, session_id: int) -> list[CvEvent]:
-        return self.db.query(CvEvent).filter(CvEvent.session_id == session_id).all()
+    def get_by_session(self, session_id: int, user_id: int) -> list[CvEvent]:
+        return (
+            self.db.query(CvEvent)
+            .filter(CvEvent.session_id == session_id, CvEvent.user_id == user_id)
+            .all()
+        )
 
     def get_by_user(self, user_id: int) -> list[CvEvent]:
         return self.db.query(CvEvent).filter(CvEvent.user_id == user_id).all()

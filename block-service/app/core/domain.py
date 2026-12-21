@@ -49,7 +49,7 @@ def normalize_domain(pattern: str) -> str | None:
     if not value or "." not in value:
         # 점이 없는 값(localhost, 오타)은 차단 대상으로 보지 않는다
         return None
-    if any(c in _INVALID_CHARS for c in value):
+    if any(c in _INVALID_CHARS or not c.isprintable() for c in value):
         return None
     if len(value) > 253:
         return None

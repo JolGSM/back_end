@@ -68,7 +68,7 @@ def test_create_event_fail_when_unauthenticated():
         "end_at": NOW.isoformat(),
     })
     app.dependency_overrides[get_current_user] = lambda: 1
-    assert res.status_code == 403
+    assert res.status_code == 401
 
 
 def test_get_events_success(client):
@@ -145,3 +145,23 @@ def test_delete_event_fail_when_not_found(client):
     body = res.json()
     assert body["success"] is False
     assert body["error"]["code"] == "CALENDAR_EVENT_NOT_FOUND"
+
+
+def test_update_one_sided_range_validated_against_existing(client):
+    ev = make_event(start_at=NOW, end_at=NOW_PLUS_1H)
+    with patch("app.services.calendar_service.CalendarRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = ev
+        res = client.patch("/calendar/events/1", json={"start_at": (NOW_PLUS_1H + timedelta(hours=1)).isoformat()})
+    assert res.status_code == 400
+
+
+def test_create_mixed_naive_aware_no_500(client):
+    res = client.post("/calendar/events", json={
+        "title": "x", "start_at": "2026-07-10T10:00:00", "end_at": "2026-07-10T09:00:00+00:00"})
+    assert res.status_code == 422
+
+
+def test_create_empty_title_rejected(client):
+    res = client.post("/calendar/events", json={
+        "title": "", "start_at": "2026-07-10T10:00:00", "end_at": "2026-07-10T11:00:00"})
+    assert res.status_code == 422
