@@ -5,18 +5,32 @@
 #
 # 필요한 환경변수 (DB VM 의 deploy/.env):
 #   JWT_SECRET_KEY  백엔드와 동일한 값
-#   LLM_MODEL       provider/model 형식. 예) google_genai/gemini-2.0-flash , anthropic/claude-sonnet-5-5
-#   LLM_API_KEY     위 provider 의 API 키
+#   LLM_MODEL       openai:flash-next            (provider:model 형식, 슬래시는 안 됨; GSM SV AI Hub 의 LLM, OpenAI Chat Completions 호환)
+#   LLM_BASE_URL    https://jeb.https.gsmsv.site/v1
+#   LLM_API_KEY     GSM SV AI 탭에서 발급한 sk- 키
 # (기본값인 Ollama 7.8B 는 학교 VM 사양으로 돌릴 수 없다)
+# AI Hub 한도: 하루 10,000 크레딧(자정 KST 초기화), 동시 요청 1건 — 동시에 여러 명이 요청하면 429 가 날 수 있다.
+# llm-agent 의 pyproject 에 langchain-openai 가 없어서 이미지 빌드 때 추가로 설치한다(소스는 수정하지 않음).
 
 services:
   llm-agent:
-    build: ${LLM_AGENT_DIR:-/home/ubuntu/llm-agent}
+    build:
+      context: ${LLM_AGENT_DIR:-/home/ubuntu/llm-agent}
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        WORKDIR /service
+        COPY pyproject.toml uv.lock ./
+        RUN pip install --no-cache-dir uv && uv sync --frozen --no-dev \
+            && uv pip install --no-cache --python .venv/bin/python langchain-openai
+        COPY app/ app/
+        EXPOSE 8011
+        CMD [".venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8011"]
     restart: unless-stopped
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
       LLM_MODEL: ${LLM_MODEL:?deploy/.env 에 LLM_MODEL 필요}
       LLM_API_KEY: ${LLM_API_KEY:?deploy/.env 에 LLM_API_KEY 필요}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
     ports: ["8011:8011"]
     mem_limit: 512m   # DB VM 의 MySQL 을 보호
     logging:
