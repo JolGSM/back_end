@@ -153,9 +153,7 @@ services:
     build: ../school-service
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      NEIS_API_KEY: ${NEIS_API_KEY}
-      NEIS_ATPT_OFCDC_SC_CODE: ${NEIS_ATPT_OFCDC_SC_CODE}
-      NEIS_SD_SCHUL_CODE: ${NEIS_SD_SCHUL_CODE}
+      DATAGSM_API_KEY: ${DATAGSM_API_KEY}
     expose: ["8008"]
 
   user-service:
@@ -174,20 +172,7 @@ services:
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:3306/ai_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      AI_SERVER_URL: http://llm-server:8011
     expose: ["8010"]
-
-  llm-server:
-    profiles: [app]
-    <<: [*restart, *svc-mem]
-    build: ../llm-server
-    environment:
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      LLM_PROVIDER: ${LLM_PROVIDER}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
-      OLLAMA_MODEL: ${OLLAMA_MODEL}
-    expose: ["8011"]
 
   # ====================== 데이터 계층 ========================
   mysql:
