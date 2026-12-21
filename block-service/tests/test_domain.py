@@ -25,3 +25,8 @@ def test_normalize_domain_success(raw, expected):
 ])
 def test_normalize_domain_rejects(raw):
     assert normalize_domain(raw) is None
+
+
+def test_normalize_domain_rejects_control_chars():
+    assert normalize_domain("a\x00b.com") is None
+    assert normalize_domain("a\x7fb.com") is None

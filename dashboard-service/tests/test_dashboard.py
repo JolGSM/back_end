@@ -146,3 +146,25 @@ def test_service_extract_pattern_missing_key():
     svc = DashboardService()
     result = svc.extract_pattern(1, {})
     assert result.pattern_summary == ""
+
+
+def test_streak_uses_kst_dates():
+    from app.services.dashboard_service import dashboard_service
+    sessions = [
+        {"status": "ended", "ended_at": "2026-07-07T16:00:00+00:00"},  # 07-08 KST
+        {"status": "ended", "ended_at": "2026-07-07T10:00:00+00:00"},  # 07-07 KST
+    ]
+    r = dashboard_service.calculate_streak(1, sessions)
+    assert r.longest_streak == 2
+    assert str(r.last_session_date) == "2026-07-08"
+
+
+def test_streak_uses_kst_dates():
+    from app.services.dashboard_service import dashboard_service
+    sessions = [
+        {"status": "ended", "ended_at": "2026-07-07T16:00:00+00:00"},  # 07-08 KST
+        {"status": "ended", "ended_at": "2026-07-07T10:00:00+00:00"},  # 07-07 KST
+    ]
+    r = dashboard_service.calculate_streak(1, sessions)
+    assert r.longest_streak == 2
+    assert str(r.last_session_date) == "2026-07-08"

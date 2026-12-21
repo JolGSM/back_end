@@ -178,3 +178,46 @@ def test_join_room_when_full_fail(client):
         res = client.post("/rooms/1/join")
     assert res.status_code == 409
     assert res.json()["error"]["code"] == "ROOM_FULL"
+
+
+def test_join_inactive_room_not_found(client):
+    with patch("app.services.room_service.RoomRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = make_room(is_active=False)
+        res = client.post("/rooms/1/join")
+    assert res.status_code == 404
+
+
+def test_join_private_room_wrong_password(client):
+    room = make_room(is_private=True, owner_id=2, password_hash="$2b$12$hash")
+    with patch("app.services.room_service.RoomRepository") as MockRepo, \
+         patch("app.services.room_service.pwd_context.verify", return_value=False):
+        MockRepo.return_value.get_by_id.return_value = room
+        MockRepo.return_value.has_valid_invite.return_value = False
+        res = client.post("/rooms/1/join", json={"password": "x"})
+    assert res.status_code == 403
+    assert res.json()["error"]["code"] == "ROOM_INVALID_PASSWORD"
+
+
+def test_private_room_messages_forbidden_for_outsider(client):
+    room = make_room(room_id=77, is_private=True, owner_id=2)
+    with patch("app.services.room_service.RoomRepository") as MockRepo:
+        MockRepo.return_value.get_by_id.return_value = room
+        MockRepo.return_value.has_valid_invite.return_value = False
+        res = client.get("/rooms/77/messages")
+    assert res.status_code == 403
+
+
+def test_create_room_rejects_bad_input(client):
+    assert client.post("/rooms", json={"name": ""}).status_code == 422
+    assert client.post("/rooms", json={"name": "x" * 101}).status_code == 422
+
+
+def test_manager_register_capacity_and_cleanup():
+    from app.routers.websocket import ConnectionManager, user_connections
+    m = ConnectionManager()
+    sockets = [object() for _ in range(10)]
+    results = [m.register(5, ws, i, "n") for i, ws in enumerate(sockets)]
+    assert results == [True] * 9 + [False]
+    for ws in sockets[:9]:
+        m.disconnect(5, ws)
+    assert 5 not in m._rooms and not user_connections

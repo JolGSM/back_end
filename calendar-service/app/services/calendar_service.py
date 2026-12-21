@@ -1,8 +1,8 @@
 from datetime import date as Date
 from sqlalchemy.orm import Session
-from app.core.exceptions import CalendarEventNotFound, CalendarForbidden
+from app.core.exceptions import CalendarEventNotFound, CalendarForbidden, InvalidEventRange
 from app.repositories.calendar_repository import CalendarRepository
-from app.schemas.calendar_event import EventCreate, EventUpdate, EventResponse
+from app.schemas.calendar_event import EventCreate, EventUpdate, EventResponse, to_utc
 
 class CalendarService:
     def __init__(self, db: Session):
@@ -39,6 +39,11 @@ class CalendarService:
             raise CalendarEventNotFound()
         if event.user_id != user_id:
             raise CalendarForbidden()
+        # 한쪽만 수정해도 기존 값과 합쳐서 범위 검증
+        start = payload.start_at or event.start_at
+        end = payload.end_at or event.end_at
+        if (payload.start_at or payload.end_at) and to_utc(start) >= to_utc(end):
+            raise InvalidEventRange()
         updated = self.repo.update(event, **payload.model_dump(exclude_none=True))
         return EventResponse.model_validate(updated)
 

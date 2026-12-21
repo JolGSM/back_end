@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date, timedelta
 from app.clients import neis_client
 from app.cache import get_cache, set_cache
@@ -49,14 +50,19 @@ class SchoolService:
             return cached
 
         end_date = start_date + timedelta(days=4)
+        dates = [start_date + timedelta(days=i) for i in range(len(WEEKDAY_NAMES))]
+        results = await asyncio.gather(
+            *(neis_client.fetch_timetable(d, grade, class_nm) for d in dates),
+            return_exceptions=True,
+        )
         days = []
-        for i, weekday in enumerate(WEEKDAY_NAMES):
-            current_date = start_date + timedelta(days=i)
-            try:
-                periods_data = await neis_client.fetch_timetable(current_date, grade, class_nm)
-                periods = [PeriodItem(**p) for p in periods_data]
-            except (SchoolTimetableNotFound, SchoolNeisApiError):
-                periods = []
+        neis_failed = False
+        for current_date, weekday, r in zip(dates, WEEKDAY_NAMES, results):
+            if isinstance(r, SchoolNeisApiError):
+                neis_failed = True
+            elif isinstance(r, Exception) and not isinstance(r, SchoolTimetableNotFound):
+                raise r
+            periods = [] if isinstance(r, Exception) else [PeriodItem(**p) for p in r]
             days.append(WeekDayTimetable(
                 date=str(current_date),
                 weekday=weekday,
@@ -70,5 +76,6 @@ class SchoolService:
             class_nm=class_nm,
             days=days,
         )
-        set_cache(cache_key, result)
+        if not neis_failed:  # 일시적 업스트림 오류가 섞인 결과는 캐시하지 않는다
+            set_cache(cache_key, result)
         return result

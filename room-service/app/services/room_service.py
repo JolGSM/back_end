@@ -1,7 +1,8 @@
+from starlette.concurrency import run_in_threadpool
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.exceptions import (
-    RoomNotFound, RoomPasswordRequired, RoomInvalidPassword,
+    RoomNotFound, RoomForbidden, RoomVideoUnavailable, RoomPasswordRequired, RoomInvalidPassword,
     RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull,
 )
 from app.repositories.room_repository import RoomRepository
@@ -49,17 +50,22 @@ class RoomService:
             raise RoomNotFound()
         return RoomResponse.model_validate(room)
 
-    def get_messages(self, room_id: int) -> list[MessageResponse]:
+    def get_messages(self, room_id: int, user_id: int) -> list[MessageResponse]:
+        from app.routers.websocket import manager
         room = self.repo.get_by_id(room_id)
         if not room:
             raise RoomNotFound()
+        if room.is_private and not manager.can_access(
+            room, user_id, self.repo.has_valid_invite(room_id, user_id)
+        ):
+            raise RoomForbidden()
         messages = self.repo.get_messages(room_id)
         return [MessageResponse.model_validate(m) for m in messages]
 
     async def join_room(self, room_id: int, user_id: int, password: str | None) -> JoinResponse:
         from app.routers.websocket import manager
         room = self.repo.get_by_id(room_id)
-        if not room:
+        if not room or not room.is_active:
             raise RoomNotFound()
         if manager.get_participant_count(room_id) >= 9:
             raise RoomFull()
@@ -67,16 +73,22 @@ class RoomService:
             if not self.repo.has_valid_invite(room_id, user_id):
                 if not password:
                     raise RoomPasswordRequired()
-                if not pwd_context.verify(password, room.password_hash):
+                # bcrypt 는 CPU 작업이라 이벤트 루프를 막지 않도록 스레드에서 실행
+                if not room.password_hash or not await run_in_threadpool(
+                    pwd_context.verify, password, room.password_hash
+                ):
                     raise RoomInvalidPassword()
         result = await video_client.create_video_token(room.name)
+        if not isinstance(result, dict) or "token" not in result:
+            raise RoomVideoUnavailable()
+        manager.allow(room_id, user_id)
         return JoinResponse(join_token=result["token"])
 
     async def create_invite(self, room_id: int, inviter_id: int,
                             friend_user_id: int, token: str) -> InviteResponse:
         from app.routers.websocket import manager, user_connections
         room = self.repo.get_by_id(room_id)
-        if not room:
+        if not room or not room.is_active:
             raise RoomNotFound()
 
         participants = manager.get_participants(room_id)

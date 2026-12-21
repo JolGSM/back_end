@@ -6,8 +6,10 @@ class SessionRepository:
     def __init__(self, db: DBSession):
         self.db = db
 
-    def get_by_id(self, session_id: int) -> Session | None:
-        return self.db.query(Session).filter(Session.session_id == session_id).first()
+    def get_by_id(self, session_id: int, for_update: bool = False) -> Session | None:
+        query = self.db.query(Session).filter(Session.session_id == session_id)
+        # 동시 pause/end 요청이 같은 상태를 중복 처리하지 않도록 행 잠금
+        return (query.with_for_update() if for_update else query).first()
 
     def get_in_progress(self, user_id: int) -> Session | None:
         return self.db.query(Session).filter(

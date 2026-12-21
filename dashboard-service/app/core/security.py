@@ -11,9 +11,13 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
     token = credentials.credentials
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
-        return payload["user_id"]
+        user_id = payload["user_id"]
     except (JWTError, KeyError):
         raise AuthTokenInvalid()
+    # refresh 토큰은 API 접근에 쓸 수 없고, user_id 는 정수여야 한다
+    if type(user_id) is not int or payload.get("type") == "refresh":
+        raise AuthTokenInvalid()
+    return user_id
 
 
 def get_raw_token(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> str:

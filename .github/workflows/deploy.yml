@@ -9,6 +9,7 @@ name: Deploy
 #   DEPLOY_PORT      APP VM 의 SSH 포트 (GSM SV 방화벽 탭의 SSH 포워딩 포트)
 #   DEPLOY_USER      ubuntu
 #   DEPLOY_SSH_KEY   배포 전용 SSH 개인키 (전체 내용)
+#   DEPLOY_KNOWN_HOSTS (선택, 권장) `ssh-keyscan -p <port> <host>` 결과. 호스트 키 고정용
 
 on:
   workflow_run:
@@ -27,7 +28,8 @@ permissions:
 jobs:
   deploy:
     # CI 가 성공했을 때만. 수동 실행은 항상 허용.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # 포크 PR 의 'main' 브랜치로 트리거되는 것을 막기 위해 push 이벤트만 허용한다.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -37,6 +39,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           for v in DEPLOY_HOST DEPLOY_PORT DEPLOY_SSH_KEY; do
@@ -45,8 +48,12 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # 호스트 키를 처음 받아 등록한다 (GSM SV 프록시는 매번 같은 키를 준다)
-          ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # DEPLOY_KNOWN_HOSTS(선택 시크릿)가 있으면 고정된 호스트 키를 쓰고, 없으면 keyscan 으로 대체한다 (MITM 위험).
+          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
 
       - name: 서버에서 배포
         env:

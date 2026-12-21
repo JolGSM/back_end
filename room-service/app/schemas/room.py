@@ -1,11 +1,11 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RoomCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     is_private: bool = False
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=72)  # bcrypt 입력 한도
 
 
 class ParticipantPreview(BaseModel):
@@ -53,7 +53,7 @@ class JoinResponse(BaseModel):
 
 
 class JoinRequest(BaseModel):
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=72)
 
 
 class InviteCreate(BaseModel):

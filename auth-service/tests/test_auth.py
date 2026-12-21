@@ -114,9 +114,52 @@ def test_oauth_callback_exchange_fail(client):
     assert body["error"]["code"] == "AUTH_OAUTH_FAILED"
 
 
+def _login(client):
+    with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="t"), \
+         patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=MOCK_USERINFO):
+        return client.post("/auth/oauth/callback", json={"code": "c", "code_verifier": MOCK_CODE_VERIFIER}).json()["data"]
+
+
+def test_refresh_rejects_access_token(client):
+    tokens = _login(client)
+    res = client.post("/auth/refresh", json={"refresh_token": tokens["access_token"]})
+    assert res.status_code == 401
+
+
+def test_logout_rejects_refresh_token(client):
+    tokens = _login(client)
+    assert client.post("/auth/logout", headers={"Authorization": f"Bearer {tokens['refresh_token']}"}).status_code == 401
+    assert client.post("/auth/logout", headers={"Authorization": f"Bearer {tokens['access_token']}"}).status_code == 200
+
+
+def test_refresh_rejects_token_without_exp(client):
+    from jose import jwt
+    _login(client)
+    tok = jwt.encode({"user_id": 1, "type": "refresh"}, "test-secret-key-for-testing", algorithm="HS256")
+    assert client.post("/auth/refresh", json={"refresh_token": tok}).status_code == 401
+
+
+def test_refresh_rejects_unknown_user(client):
+    from datetime import datetime, timedelta, timezone
+    from jose import jwt
+    tok = jwt.encode({"user_id": 999, "exp": datetime.now(timezone.utc) + timedelta(days=1)},
+                     "test-secret-key-for-testing", algorithm="HS256")
+    assert client.post("/auth/refresh", json={"refresh_token": tok}).status_code == 401
+
+
+def test_oauth_callback_malformed_userinfo(client):
+    bad = {"id": 1, "email": "a@b.c", "isStudent": True, "student": None}
+    with patch("app.clients.datagsm_client.exchange_code", new_callable=AsyncMock, return_value="t"), \
+         patch("app.clients.datagsm_client.get_userinfo", new_callable=AsyncMock, return_value=bad):
+        res = client.post("/auth/oauth/callback", json={"code": "c", "code_verifier": MOCK_CODE_VERIFIER})
+    assert res.status_code == 401
+
+
 def test_refresh_success(client):
     from datetime import datetime, timedelta, timezone
     from jose import jwt
+
+    _login(client)
 
     refresh_token = jwt.encode(
         {"user_id": 1, "exp": datetime.now(timezone.utc) + timedelta(days=7)},

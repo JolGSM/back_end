@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from app.core.security import get_current_user
+from app.clients import session_client
+from app.core.exceptions import CvForbidden
+from app.core.security import get_current_user, get_raw_token
 from app.db.session import get_db
 from app.schemas.common import SuccessResponse
 from app.schemas.cv import CvEventCreate, CvEventResponse, CvSummaryResponse
@@ -11,12 +13,15 @@ router = APIRouter(prefix="/ai/cv", tags=["AI CV"])
 
 @router.post("/sessions/{session_id}/events",
              response_model=SuccessResponse[CvEventResponse], status_code=201)
-def record_event(
+async def record_event(
     session_id: int,
     payload: CvEventCreate,
     user_id: int = Depends(get_current_user),
+    token: str = Depends(get_raw_token),
     db: Session = Depends(get_db),
 ):
+    # 본인 세션인지 session-service 가 사용자 토큰으로 검증 (타인 세션이면 실패)
+    await session_client.get_session(session_id, token)
     service = CvService(db)
     result = service.record_event(session_id, user_id, payload)
     return SuccessResponse(data=result)
@@ -30,7 +35,7 @@ def get_session_summary(
     db: Session = Depends(get_db),
 ):
     service = CvService(db)
-    result = service.get_session_summary(session_id)
+    result = service.get_session_summary(session_id, user_id)
     return SuccessResponse(data=result)
 
 
@@ -38,9 +43,11 @@ def get_session_summary(
             response_model=SuccessResponse[CvSummaryResponse])
 def get_user_summary(
     user_id: int,
-    _: int = Depends(get_current_user),
+    caller_id: int = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if caller_id != user_id:
+        raise CvForbidden()
     service = CvService(db)
     result = service.get_user_summary(user_id)
     return SuccessResponse(data=result)

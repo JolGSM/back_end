@@ -10,7 +10,9 @@ bearer_scheme = HTTPBearer()
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> int:
     token = credentials.credentials
     try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"], options={"require_exp": True})
+        if payload.get("type") == "refresh":
+            raise AuthTokenInvalid()
         return payload["user_id"]
     except (JWTError, KeyError):
         raise AuthTokenInvalid()

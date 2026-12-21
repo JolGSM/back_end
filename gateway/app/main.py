@@ -21,34 +21,51 @@ ROUTE_MAP = {
     "/friends": settings.user_service_url,
 }
 
+HOP_BY_HOP = {"host", "connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade",
+              "proxy-authorization", "proxy-authenticate", "content-length"}
+# httpx already decoded the body, so upstream encoding/length headers no longer match it
+RESPONSE_STRIP = HOP_BY_HOP | {"content-encoding"}
+
+
 def resolve_upstream(path: str) -> str | None:
+    if ".." in path.split("/"):
+        return None
     for prefix, url in ROUTE_MAP.items():
-        if path.startswith(prefix):
+        if path == prefix or path.startswith(prefix + "/"):
             return url
     return None
 
-@app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+
+@app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
 async def proxy(request: Request, path: str):
     full_path = "/" + path
     upstream = resolve_upstream(full_path)
     if upstream is None:
         return Response(content="Not Found", status_code=404)
 
-    url = upstream + full_path
-    headers = dict(request.headers)
-    headers.pop("host", None)
+    # raw_path keeps %-escapes so an encoded "?" or "/" is not turned into query/path syntax
+    raw_path = request.scope.get("raw_path", full_path.encode()).decode()
+    if ".." in raw_path.lower().replace("%2e", ".").split("/"):
+        return Response(content="Not Found", status_code=404)
+    url = upstream + raw_path
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP_BY_HOP}
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.request(
-            method=request.method,
-            url=url,
-            headers=headers,
-            content=await request.body(),
-            params=request.query_params,
-        )
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.request(
+                method=request.method,
+                url=url,
+                headers=headers,
+                content=await request.body(),
+                params=request.query_params,
+            )
+    except httpx.TimeoutException:
+        return Response(content="Upstream timeout", status_code=504)
+    except httpx.RequestError:
+        return Response(content="Bad gateway", status_code=502)
 
-    return Response(
-        content=response.content,
-        status_code=response.status_code,
-        headers=dict(response.headers),
-    )
+    result = Response(content=response.content, status_code=response.status_code)
+    for k, v in response.headers.multi_items():  # keep repeated headers (Set-Cookie)
+        if k.lower() not in RESPONSE_STRIP:
+            result.headers.append(k, v)
+    return result

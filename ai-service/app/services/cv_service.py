@@ -17,8 +17,8 @@ class CvService:
         )
         return CvEventResponse.model_validate(event)
 
-    def get_session_summary(self, session_id: int) -> CvSummaryResponse:
-        events = self.repo.get_by_session(session_id)
+    def get_session_summary(self, session_id: int, user_id: int) -> CvSummaryResponse:
+        events = self.repo.get_by_session(session_id, user_id)
         return self._aggregate(events)
 
     def get_user_summary(self, user_id: int) -> CvSummaryResponse:
