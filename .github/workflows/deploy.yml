@@ -86,6 +86,17 @@ jobs:
           docker compose --profile app up -d --build --remove-orphans
           docker image prune -f >/dev/null
 
+          # git reset --hard 는 Caddyfile 을 새 파일로 교체한다. 단일 파일 bind mount 는
+          # 옛 파일을 계속 붙잡고 있어서 reload 로는 새 설정이 읽히지 않는다.
+          # 컨테이너가 보는 파일과 달라졌을 때만 Caddy 를 재시작한다 (몇 초 끊김).
+          host_sum=$(md5sum Caddyfile | cut -d' ' -f1)
+          cont_sum=$(docker compose exec -T caddy md5sum /etc/caddy/Caddyfile | cut -d' ' -f1)
+          if [ "$host_sum" != "$cont_sum" ]; then
+            echo "Caddyfile 변경 감지 -> caddy 재시작"
+            docker compose restart caddy
+            sleep 5
+          fi
+
           # 기동 확인: 프론트 200, API(게이트웨이) 200 이어야 한다
           check() {
             for i in $(seq 1 30); do
