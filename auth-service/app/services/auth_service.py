@@ -28,7 +28,7 @@ class AuthService:
             user = self.repo.create(datagsm_id=datagsm_id, email=email, nickname=nickname)
 
         access_token = self._create_token(user.user_id, nickname=nickname, minutes=settings.jwt_access_expire_minutes)
-        refresh_token = self._create_token(user.user_id, days=settings.jwt_refresh_expire_days)
+        refresh_token = self._create_token(user.user_id, nickname=nickname, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
     def refresh(self, refresh_token: str) -> TokenResponse:
@@ -38,8 +38,13 @@ class AuthService:
             nickname = payload.get("nickname", "")
         except (JWTError, KeyError):
             raise AuthTokenInvalid()
+        if not nickname:
+            # 닉네임이 없던 시절에 발급된 refresh token 은 DB 에서 보충한다.
+            # (없으면 방 채팅/참가자 목록에서 user_{id} 로 보인다)
+            user = self.repo.get_by_id(user_id)
+            nickname = user.nickname if user else ""
         access_token = self._create_token(user_id, nickname=nickname, minutes=settings.jwt_access_expire_minutes)
-        new_refresh_token = self._create_token(user_id, days=settings.jwt_refresh_expire_days)
+        new_refresh_token = self._create_token(user_id, nickname=nickname, days=settings.jwt_refresh_expire_days)
         return TokenResponse(access_token=access_token, refresh_token=new_refresh_token)
 
     def _create_token(self, user_id: int, nickname: str = "", minutes: int = 0, days: int = 0) -> str:
