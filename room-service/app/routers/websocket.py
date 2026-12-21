@@ -85,6 +85,12 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+async def _reject(websocket: WebSocket, code: int) -> None:
+    # 수락 전에 닫으면 브라우저는 HTTP 403 핸드셰이크 실패(코드 1006)만 보고 1008/4003 을 받지 못한다.
+    await websocket.accept()
+    await websocket.close(code=code)
+
+
 @router.websocket("/rooms/{room_id}/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -99,24 +105,24 @@ async def websocket_endpoint(
             raise KeyError
         nickname = str(payload.get("nickname") or f"user_{user_id}")[:100]
     except (JWTError, KeyError):
-        await websocket.close(code=1008)
+        await _reject(websocket, 1008)
         return
 
     repo = RoomRepository(db)
 
     room = await run_in_threadpool(repo.get_by_id, room_id)
     if not room or not room.is_active:
-        await websocket.close(code=1008)
+        await _reject(websocket, 1008)
         return
     if room.is_private:
         has_invite = await run_in_threadpool(repo.has_valid_invite, room_id, user_id)
         if not manager.can_access(room, user_id, has_invite):
-            await websocket.close(code=1008)
+            await _reject(websocket, 1008)
             return
     # 소켓은 오래 열려 있으므로 조회가 끝난 DB 트랜잭션/연결을 풀에 즉시 돌려준다
     await run_in_threadpool(db.rollback)
     if not manager.register(room_id, websocket, user_id, nickname):
-        await websocket.close(code=4003)  # 4003: ROOM_FULL
+        await _reject(websocket, 4003)  # 4003: ROOM_FULL
         return
 
     try:

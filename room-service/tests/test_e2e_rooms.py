@@ -226,9 +226,11 @@ def test_websocket_private_denied_and_chat_persisted(env):
     c, Local, _ = env
     priv = mkroom(c, name="priv", is_private=True, password="pw").json()["data"]["room_id"]
     from starlette.websockets import WebSocketDisconnect
-    with pytest.raises(WebSocketDisconnect):
-        with c.websocket_connect(f"/rooms/{priv}/ws?token={raw_tok(9)}"):
-            pass
+    # 수락 후 닫아야 브라우저가 1008 코드를 받는다(수락 전에 닫으면 코드 없이 1006 으로 보인다)
+    with c.websocket_connect(f"/rooms/{priv}/ws?token={raw_tok(9)}") as denied:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            denied.receive_json()
+    assert exc.value.code == 1008
     with c.websocket_connect(f"/rooms/{priv}/ws?token={raw_tok(1, nickname='own')}") as ws:
         assert ws.receive_json()["type"] == "room:user_joined"
         ws.send_json({"type": "chat:send", "content": "hi"})
