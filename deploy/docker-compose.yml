@@ -243,6 +243,8 @@ services:
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/ai_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
+      # LLM 에이전트(DB VM 에서 실행) 주소. 비면 AI 호출은 503
+      AI_SERVER_URL: ${AI_SERVER_URL:-}
     expose: ["8010"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8010/healthz', timeout=3)"]
