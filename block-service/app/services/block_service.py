@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from app.core.exceptions import BlockRuleNotFound, BlockRuleForbidden
 from app.repositories.block_rule_repository import BlockRuleRepository
+from app.models.block_rule import BlockRule
 from app.schemas.block_rule import BlockRuleCreate, BlockRuleUpdate, BlockRuleResponse
 
 class BlockService:
@@ -24,7 +25,7 @@ class BlockService:
         rule = self._get_owned_rule(user_id, rule_id)
         self.repo.delete(rule)
 
-    def _get_owned_rule(self, user_id: int, rule_id: int) -> any:
+    def _get_owned_rule(self, user_id: int, rule_id: int) -> BlockRule:
         rule = self.repo.get_by_id(rule_id)
         if not rule:
             raise BlockRuleNotFound()

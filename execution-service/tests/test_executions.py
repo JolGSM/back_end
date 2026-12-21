@@ -29,7 +29,7 @@ def test_get_execution_rate_success(client):
     ]
     with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=mock_events), \
          patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=mock_sessions):
-        res = client.get("/executions?target_date=2026-07-08")
+        res = client.get("/executions?date=2026-07-08")
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is True
@@ -41,7 +41,7 @@ def test_get_execution_rate_success(client):
 def test_get_execution_rate_no_events(client):
     with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=[]), \
          patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=[]):
-        res = client.get("/executions?target_date=2026-07-08")
+        res = client.get("/executions?date=2026-07-08")
     assert res.status_code == 200
     body = res.json()
     assert body["data"]["planned_count"] == 0
@@ -51,7 +51,7 @@ def test_get_execution_rate_no_events(client):
 
 def test_get_execution_rate_calendar_unavailable(client):
     with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, side_effect=ExecutionServiceUnavailable("calendar")):
-        res = client.get("/executions?target_date=2026-07-08")
+        res = client.get("/executions?date=2026-07-08")
     assert res.status_code == 503
     body = res.json()
     assert body["success"] is False
@@ -61,7 +61,7 @@ def test_get_execution_rate_calendar_unavailable(client):
 def test_get_execution_rate_session_unavailable(client):
     with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=[]), \
          patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, side_effect=ExecutionServiceUnavailable("session")):
-        res = client.get("/executions?target_date=2026-07-08")
+        res = client.get("/executions?date=2026-07-08")
     assert res.status_code == 503
 
 
