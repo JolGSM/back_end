@@ -66,14 +66,14 @@ def get_messages(
 
 
 @router.post("/{room_id}/join", response_model=SuccessResponse[JoinResponse], status_code=201)
-async def join_room(
+def join_room(
     room_id: int,
     payload: JoinRequest = JoinRequest(),
     user_id: int = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     service = RoomService(db)
-    result = await service.join_room(room_id, user_id, payload.password)
+    result = service.join_room(room_id, user_id, payload.password)
     return SuccessResponse(data=result)
 
 

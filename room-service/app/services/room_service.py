@@ -1,9 +1,8 @@
 import time
-from starlette.concurrency import run_in_threadpool
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.exceptions import (
-    RoomNotFound, RoomForbidden, RoomVideoUnavailable, RoomPasswordRequired, RoomInvalidPassword,
+    RoomNotFound, RoomForbidden, RoomPasswordRequired, RoomInvalidPassword,
     RoomInviteNotFriend, RoomInviteNotParticipant, RoomFull, RoomTooManyAttempts,
 )
 from app.repositories.room_repository import RoomRepository
@@ -96,7 +95,7 @@ class RoomService:
         messages = self.repo.get_messages(room_id)
         return [MessageResponse.model_validate(m) for m in messages]
 
-    async def join_room(self, room_id: int, user_id: int, password: str | None) -> JoinResponse:
+    def join_room(self, room_id: int, user_id: int, password: str | None) -> JoinResponse:
         from app.routers.websocket import manager
         room = self.repo.get_by_id(room_id)
         if not room or not room.is_active:
@@ -108,20 +107,13 @@ class RoomService:
                 if not password:
                     raise RoomPasswordRequired()
                 password_attempts.check(user_id, room_id)
-                # bcrypt 는 CPU 작업이라 이벤트 루프를 막지 않도록 스레드에서 실행
-                if not room.password_hash or not await run_in_threadpool(
-                    pwd_context.verify, password, room.password_hash
-                ):
+                if not room.password_hash or not pwd_context.verify(password, room.password_hash):
                     password_attempts.fail(user_id, room_id)
                     raise RoomInvalidPassword()
                 password_attempts.reset(user_id, room_id)
-        result = await video_client.create_video_token(
-            room_id, room.name, user_id, is_owner=room.owner_id == user_id
-        )
-        if not isinstance(result, dict) or "token" not in result:
-            raise RoomVideoUnavailable()
+        result = video_client.create_video_token(room.name, str(user_id))
         manager.allow(room_id, user_id)
-        return JoinResponse(join_token=result["token"], room_url=result.get("room_url") or None)
+        return JoinResponse(join_token=result["token"], livekit_url=result["url"])
 
     async def create_invite(self, room_id: int, inviter_id: int,
                             friend_user_id: int, token: str) -> InviteResponse:
@@ -147,7 +139,6 @@ class RoomService:
             inviter_nickname=inviter_info["nickname"],
         )
 
-        # WebSocket 알림 전송 (invitee가 연결된 경우)
         event = {
             "type": "room:invited",
             "invite_id": invite.invite_id,
@@ -167,3 +158,13 @@ class RoomService:
     def get_received_invites(self, user_id: int) -> list[ReceivedInviteResponse]:
         invites = self.repo.get_pending_invites(user_id)
         return [ReceivedInviteResponse.model_validate(inv) for inv in invites]
+
+    async def delete_room(self, room_id: int, user_id: int) -> None:
+        from app.routers.websocket import manager
+        room = self.repo.get_by_id(room_id)
+        if not room:
+            raise RoomNotFound()
+        if room.owner_id != user_id:
+            raise RoomForbidden()
+        await manager.broadcast(room_id, {"type": "room:deleted", "room_id": room_id})
+        self.repo.delete(room)
