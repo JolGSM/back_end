@@ -1,9 +1,7 @@
 import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key")
-os.environ.setdefault("NEIS_API_KEY", "test-neis-key")
-os.environ.setdefault("NEIS_ATPT_OFCDC_SC_CODE", "J10")
-os.environ.setdefault("NEIS_SD_SCHUL_CODE", "7430310")
+os.environ.setdefault("DATAGSM_API_KEY", "test-datagsm-key")
 
 from unittest.mock import patch, AsyncMock
 import pytest

@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import BlockRuleNotFound, BlockRuleForbidden
 from app.models.block_rule import BlockRule
 from app.repositories.block_rule_repository import BlockRuleRepository
+from app.models.block_rule import BlockRule
 from app.schemas.block_rule import BlockRuleCreate, BlockRuleUpdate, BlockRuleResponse
 
 class BlockService:
