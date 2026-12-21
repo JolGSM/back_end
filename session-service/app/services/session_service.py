@@ -9,6 +9,13 @@ from app.core.exceptions import (
 from app.repositories.session_repository import SessionRepository
 from app.schemas.session import SessionSummaryResponse
 
+# 세션을 끝내지 않고 방치한 경우 누적 시간이 비정상적으로 커지는 것을 막는다.
+MAX_SEGMENT_SECONDS = 12 * 3600
+
+
+def _elapsed(now: datetime, since: datetime) -> int:
+    return max(0, min(int((now - since).total_seconds()), MAX_SEGMENT_SECONDS))
+
 class SessionService:
     def __init__(self, db: DBSession):
         self.repo = SessionRepository(db)
@@ -20,11 +27,11 @@ class SessionService:
         return SessionSummaryResponse.model_validate(session)
 
     def pause_session(self, user_id: int, session_id: int) -> SessionSummaryResponse:
-        session = self._get_owned_session(user_id, session_id)
+        session = self._get_owned_session(user_id, session_id, for_update=True)
         if session.status != "in_progress":
             raise SessionNotInProgress()
         now = datetime.now(timezone.utc)
-        elapsed = int((now - session.started_at).total_seconds())
+        elapsed = _elapsed(now, session.started_at)
         updated = self.repo.update(
             session,
             status="paused",
@@ -34,7 +41,7 @@ class SessionService:
         return SessionSummaryResponse.model_validate(updated)
 
     def resume_session(self, user_id: int, session_id: int) -> SessionSummaryResponse:
-        session = self._get_owned_session(user_id, session_id)
+        session = self._get_owned_session(user_id, session_id, for_update=True)
         if session.status != "paused":
             raise SessionNotInProgress()
         updated = self.repo.update(
@@ -46,11 +53,12 @@ class SessionService:
         return SessionSummaryResponse.model_validate(updated)
 
     def end_session(self, user_id: int, session_id: int) -> SessionSummaryResponse:
-        session = self._get_owned_session(user_id, session_id)
+        session = self._get_owned_session(user_id, session_id, for_update=True)
+        if session.status == "ended":
+            raise SessionNotInProgress()
         now = datetime.now(timezone.utc)
         if session.status == "in_progress":
-            elapsed = int((now - session.started_at).total_seconds())
-            total = session.total_study_seconds + elapsed
+            total = session.total_study_seconds + _elapsed(now, session.started_at)
         else:
             total = session.total_study_seconds
         updated = self.repo.update(
@@ -70,8 +78,8 @@ class SessionService:
         sessions = self.repo.get_by_user(user_id)
         return [SessionSummaryResponse.model_validate(s) for s in sessions]
 
-    def _get_owned_session(self, user_id: int, session_id: int):
-        session = self.repo.get_by_id(session_id)
+    def _get_owned_session(self, user_id: int, session_id: int, for_update: bool = False):
+        session = self.repo.get_by_id(session_id, for_update=for_update)
         if not session:
             raise SessionNotFound()
         if session.user_id != user_id:
@@ -83,7 +91,9 @@ class SessionService:
             return
         try:
             import pika
-            connection = pika.BlockingConnection(pika.URLParameters(settings.rabbitmq_url))
+            params = pika.URLParameters(settings.rabbitmq_url)
+            params.socket_timeout = params.blocking_connection_timeout = 5
+            connection = pika.BlockingConnection(params)
             try:
                 channel = connection.channel()
                 channel.queue_declare(queue="session.ended")

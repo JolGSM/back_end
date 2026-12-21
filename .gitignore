@@ -11,6 +11,7 @@ build/
 
 # Environment
 .env
+.env.*
 !.env.example
 
 # IDEs
@@ -37,3 +38,7 @@ BACKEND.md
 
 # Test DB
 *.db
+
+# DB 백업 덤프
+deploy/backups/
+*.sql.gz

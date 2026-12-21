@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 
 class ProfileResponse(BaseModel):
@@ -21,9 +21,24 @@ class OtherProfileResponse(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    nickname: str | None = None
-    profile_image_url: str | None = None
-    status_message: str | None = None
+    nickname: str | None = Field(None, min_length=1, max_length=100)
+    profile_image_url: str | None = Field(None, max_length=2048)
+    status_message: str | None = Field(None, max_length=255)
+
+    @field_validator("nickname")
+    @classmethod
+    def nickname_not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("nickname must not be blank")
+        return v
+
+    @field_validator("profile_image_url")
+    @classmethod
+    def image_url_scheme(cls, v: str | None) -> str | None:
+        # javascript:/data: 등 클라이언트가 그대로 렌더링할 수 있는 스킴을 막는다
+        if v is not None and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("profile_image_url must be http(s)")
+        return v
 
 
 class UserSearchResult(BaseModel):

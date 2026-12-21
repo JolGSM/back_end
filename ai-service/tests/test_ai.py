@@ -58,7 +58,8 @@ def client():
 
 def test_record_cv_event_success(client):
     event = make_cv_event()
-    with patch("app.services.cv_service.CvRepository") as MockRepo:
+    with patch("app.services.cv_service.CvRepository") as MockRepo, \
+         patch("app.clients.session_client.get_session", new_callable=AsyncMock, return_value={}):
         MockRepo.return_value.create.return_value = event
         res = client.post("/ai/cv/sessions/10/events", json={
             "event_type": "drowsy",
@@ -95,6 +96,49 @@ def test_get_user_cv_summary_success(client):
         res = client.get("/ai/cv/users/1/summary")
     assert res.status_code == 200
     assert res.json()["data"]["drowsy_count"] == 0
+
+
+def test_get_other_user_cv_summary_forbidden(client):
+    res = client.get("/ai/cv/users/2/summary")
+    assert res.status_code == 403
+
+
+def test_record_cv_event_foreign_session_rejected(client):
+    from app.core.exceptions import AiServiceUnavailable
+    with patch("app.clients.session_client.get_session", new_callable=AsyncMock,
+               side_effect=AiServiceUnavailable("x")):
+        res = client.post("/ai/cv/sessions/99/events", json={
+            "event_type": "drowsy",
+            "start_time": "2026-07-08T09:00:00", "end_time": "2026-07-08T10:00:00"})
+    assert res.status_code == 503
+
+
+def test_request_generate_bad_response_is_503():
+    import asyncio, httpx
+    from app.clients import ai_client
+    from app.core.config import settings
+    from app.core.exceptions import AiServiceUnavailable
+    handler = lambda req: httpx.Response(200, json={"data": {}})
+    real = httpx.AsyncClient
+    with patch.object(settings, "ai_server_url", "http://llm"), \
+         patch("app.clients.ai_client.httpx.AsyncClient",
+               lambda **kw: real(transport=httpx.MockTransport(handler))):
+        with pytest.raises(AiServiceUnavailable):
+            asyncio.run(ai_client.request_generate("daily", {}, "t"))
+
+
+def test_request_generate_unconfigured_is_503():
+    import asyncio
+    from app.clients import ai_client
+    from app.core.config import settings
+    from app.core.exceptions import AiServiceUnavailable
+    with patch.object(settings, "ai_server_url", ""):
+        with pytest.raises(AiServiceUnavailable):
+            asyncio.run(ai_client.request_generate("daily", {}, "t"))
+
+
+def test_feedback_history_invalid_type(client):
+    assert client.get("/ai/llm/feedback?type=x").status_code == 422
 
 
 def test_cv_event_invalid_time_range(client):

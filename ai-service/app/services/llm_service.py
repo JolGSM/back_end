@@ -15,7 +15,7 @@ class LlmService:
     async def generate_schedule_feedback(
         self, user_id: int, target_date: date, events: list[dict], token: str
     ) -> FeedbackResponse:
-        content = await ai_client.request_generate("schedule", {"calendar_events": events}, token)
+        content = await ai_client.request_generate("schedule", {"calendar_events": events[:100]}, token)
         fb = self.llm_repo.create(user_id, "schedule", content, ref_date=target_date)
         return self._to_response(fb)
 
@@ -26,7 +26,7 @@ class LlmService:
         if existing:
             return self._to_response(existing)
 
-        cv_events = self.cv_repo.get_by_session(session_id)
+        cv_events = self.cv_repo.get_by_session(session_id, user_id)
         drowsy = [e for e in cv_events if e.event_type == "drowsy"]
         distraction = [e for e in cv_events if e.event_type == "distraction"]
         cv_summary = {
@@ -42,7 +42,7 @@ class LlmService:
     async def generate_daily_feedback(
         self, user_id: int, target_date: date, sessions: list[dict], execution: dict, token: str
     ) -> FeedbackResponse:
-        content = await ai_client.request_generate("daily", {"sessions": sessions, "execution": execution}, token)
+        content = await ai_client.request_generate("daily", {"sessions": sessions[-100:], "execution": execution}, token)
         fb = self.llm_repo.create(user_id, "daily", content, ref_date=target_date)
         return self._to_response(fb)
 

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from app.core.security import get_current_user, get_raw_token
 from app.schemas.dashboard import ExecutionRateResponse, ActivityStatsResponse, PatternResponse, WeeklyReportResponse
 from app.schemas.common import SuccessResponse
-from app.services.dashboard_service import dashboard_service
+from app.services.dashboard_service import dashboard_service, kst_today
 from app.clients import execution_client, session_client, ai_client
 from app.core.exceptions import DashboardServiceUnavailable
 
@@ -49,7 +49,7 @@ async def get_weekly_report(
     token: str = Depends(get_raw_token),
 ):
     if start_date is None:
-        today = date.today()
+        today = kst_today()
         start_date = today - timedelta(days=today.weekday())
 
     sessions = await session_client.get_sessions(token)
@@ -70,8 +70,8 @@ async def get_weekly_report(
     distraction_count = 0
     try:
         cv_data = await ai_client.get_cv_summary(user_id, token)
-        drowsy_count = cv_data.get("drowsy_count", 0)
-        distraction_count = cv_data.get("distraction_count", 0)
+        drowsy_count = cv_data.get("drowsy_count") or 0
+        distraction_count = cv_data.get("distraction_count") or 0
     except DashboardServiceUnavailable:
         pass
 

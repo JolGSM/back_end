@@ -17,9 +17,20 @@ def _headers() -> dict:
     return {"X-API-KEY": settings.datagsm_api_key}
 
 
+def _items(data, key: str) -> list[dict]:
+    # 업스트림 응답 형태가 어긋나면 500 대신 502 로 처리한다
+    try:
+        items = (data.get("data") or {}).get(key) or []
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise TypeError
+        return items
+    except (AttributeError, TypeError):
+        raise SchoolNeisApiError()
+
+
 async def fetch_meals(target_date: date) -> list[dict]:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
             response = await client.get(
                 f"{DATAGSM_BASE}/v1/neis/meals",
                 headers=_headers(),
@@ -34,13 +45,13 @@ async def fetch_meals(target_date: date) -> list[dict]:
     except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError, json.JSONDecodeError):
         raise SchoolNeisApiError()
 
-    meals_raw = data.get("data", {}).get("meals", [])
+    meals_raw = _items(data, "meals")
     if not meals_raw:
         raise SchoolMealNotFound()
 
     meals = []
     for m in meals_raw:
-        raw_type = m.get("mealType", m.get("meal_type", ""))
+        raw_type = str(m.get("mealType", m.get("meal_type", "")) or "")
         meal_type = MEAL_TYPE_MAP.get(raw_type.upper(), raw_type.lower())
 
         menu_raw = m.get("menu", [])
@@ -52,14 +63,14 @@ async def fetch_meals(target_date: date) -> list[dict]:
         meals.append({
             "meal_type": meal_type,
             "menu": menu,
-            "calorie": m.get("calorie", m.get("kcal", "")),
+            "calorie": str(m.get("calorie", m.get("kcal", "")) or ""),
         })
     return meals
 
 
 async def fetch_timetable(target_date: date, grade: int, class_nm: int) -> list[dict]:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
             response = await client.get(
                 f"{DATAGSM_BASE}/v1/neis/timetables",
                 headers=_headers(),
@@ -74,12 +85,13 @@ async def fetch_timetable(target_date: date, grade: int, class_nm: int) -> list[
     except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.RequestError, json.JSONDecodeError):
         raise SchoolNeisApiError()
 
-    timetables_raw = data.get("data", {}).get("timetables", [])
+    timetables_raw = _items(data, "timetables")
     if not timetables_raw:
         raise SchoolTimetableNotFound()
 
     periods = [
-        {"period": t.get("period"), "subject": t.get("subject", t.get("itrtCntnt", ""))}
+        {"period": t["period"], "subject": str(t.get("subject", t.get("itrtCntnt", "")) or "")}
         for t in timetables_raw
+        if isinstance(t.get("period"), int)
     ]
     return sorted(periods, key=lambda x: x["period"])

@@ -83,14 +83,13 @@ class UserService:
 
     def accept_request(self, user_id: int, request_id: int) -> None:
         req = self.repo.get_friend_request(request_id)
-        if not req or req.target_user_id != user_id:
+        if not req or req.target_user_id != user_id or req.status != "pending":
             raise FriendRequestNotFound()
-        self.repo.update_request_status(req, "accepted")
-        self.repo.create_friendship(req.requester_id, req.target_user_id)
+        self.repo.accept_friend_request(req)
 
     def reject_request(self, user_id: int, request_id: int) -> None:
         req = self.repo.get_friend_request(request_id)
-        if not req or req.target_user_id != user_id:
+        if not req or req.target_user_id != user_id or req.status != "pending":
             raise FriendRequestNotFound()
         self.repo.update_request_status(req, "rejected")
 
