@@ -111,7 +111,9 @@ class RoomService:
                     password_attempts.fail(user_id, room_id)
                     raise RoomInvalidPassword()
                 password_attempts.reset(user_id, room_id)
-        result = video_client.create_video_token(room.name, str(user_id))
+        result = video_client.create_video_token(
+            video_client.video_room_name(room_id), str(user_id)
+        )
         manager.allow(room_id, user_id)
         return JoinResponse(join_token=result["token"], livekit_url=result["url"])
 

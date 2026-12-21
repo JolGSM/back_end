@@ -194,7 +194,9 @@ services:
     environment:
       DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 필요}@${DB_HOST}:3306/room_db
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?deploy/.env 에 JWT_SECRET_KEY 필요}
-      VIDEO_API_KEY: ${VIDEO_API_KEY}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
     expose: ["8007"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8007/healthz', timeout=3)"]

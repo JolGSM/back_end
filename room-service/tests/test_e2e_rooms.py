@@ -4,8 +4,9 @@ import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "1234")
 os.environ.setdefault("DATABASE_URL", "mysql+pymysql://placeholder:placeholder@localhost/room_db")
-os.environ.setdefault("VIDEO_API_KEY", "test-api-key")
-os.environ.setdefault("VIDEO_API_URL", "https://api.daily.co/v1")
+os.environ.setdefault("LIVEKIT_URL", "wss://test.livekit.cloud")
+os.environ.setdefault("LIVEKIT_API_KEY", "test-key")
+os.environ.setdefault("LIVEKIT_API_SECRET", "test-secret-test-secret-test-secret")
 
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
@@ -26,6 +27,7 @@ from app.models.message import Message  # noqa: F401
 from app.models.room_invite import RoomInvite
 from app.routers import websocket as wsmod
 from app.clients import video_client, user_client
+from app.core.exceptions import RoomVideoUnavailable
 
 
 def tok(uid, **extra):
@@ -50,7 +52,7 @@ def env(monkeypatch):
             db.close()
 
     monkeypatch.setattr(video_client, "create_video_token",
-                        AsyncMock(return_value={"token": "vt", "room_url": "https://x/r"}))
+                        lambda *a, **k: {"token": "vt", "url": "wss://x"})
     friends = {"ids": set()}
 
     async def fake_is_friend(fid, token):
@@ -113,7 +115,7 @@ def test_join_public(env):
     rid = mkroom(c).json()["data"]["room_id"]
     r = c.post(f"/rooms/{rid}/join", headers=tok(2))
     assert r.status_code == 201
-    assert r.json()["data"] == {"join_token": "vt", "room_url": "https://x/r"}
+    assert r.json()["data"] == {"join_token": "vt", "livekit_url": "wss://x"}
     assert c.post("/rooms/999/join", headers=tok(2)).status_code == 404
 
 
@@ -131,7 +133,7 @@ def test_join_private_password(env):
 def test_join_video_unavailable_503(env, monkeypatch):
     c, *_ = env
     rid = mkroom(c).json()["data"]["room_id"]
-    monkeypatch.setattr(video_client, "create_video_token", AsyncMock(return_value={}))
+    monkeypatch.setattr(video_client, "create_video_token", lambda *a, **k: (_ for _ in ()).throw(RoomVideoUnavailable()))
     assert c.post(f"/rooms/{rid}/join", headers=tok(2)).status_code == 503
 
 
