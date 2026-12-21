@@ -2,8 +2,9 @@ import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "1234")
 os.environ.setdefault("DATABASE_URL", "mysql+pymysql://placeholder:placeholder@localhost/room_db")
-os.environ.setdefault("VIDEO_API_KEY", "test-api-key")
-os.environ.setdefault("VIDEO_API_URL", "https://api.daily.co/v1")
+os.environ.setdefault("LIVEKIT_URL", "wss://test.livekit.cloud")
+os.environ.setdefault("LIVEKIT_API_KEY", "test-key")
+os.environ.setdefault("LIVEKIT_API_SECRET", "test-secret-test-secret-test-secret")
 
 from unittest.mock import patch, MagicMock, AsyncMock
 import pytest
@@ -126,10 +127,8 @@ def test_get_messages_success(client):
 def test_join_room_success(client):
     room = make_room()
     with patch("app.services.room_service.RoomRepository") as MockRepo, \
-         patch("app.services.room_service.video_client.ensure_room",
-               new_callable=AsyncMock, return_value="https://jolgsm.daily.co/jolgsm-room-1"), \
          patch("app.services.room_service.video_client.create_video_token",
-               new_callable=AsyncMock, return_value={"token": "test-join-token"}):
+               return_value={"token": "test-join-token", "url": "wss://t"}):
         MockRepo.return_value.get_by_id.return_value = room
         MockRepo.return_value.has_valid_invite.return_value = False
         res = client.post("/rooms/1/join")
@@ -143,16 +142,15 @@ def test_join_room_returns_room_url(client):
     room = make_room(room_id=7, name="기모찌")
     with patch("app.services.room_service.RoomRepository") as MockRepo, \
          patch("app.services.room_service.video_client.create_video_token",
-               new_callable=AsyncMock,
-               return_value={"token": "t", "room_url": "https://jolgsm.daily.co/jolgsm-7"}) as token:
+               return_value={"token": "t", "url": "wss://test.livekit.cloud"}) as token:
         MockRepo.return_value.get_by_id.return_value = room
         MockRepo.return_value.has_valid_invite.return_value = False
         res = client.post("/rooms/7/join")
     assert res.status_code == 201
     data = res.json()["data"]
-    assert data["room_url"] == "https://jolgsm.daily.co/jolgsm-7"
+    assert data["livekit_url"] == "wss://test.livekit.cloud"
     assert data["join_token"] == "t"
-    assert token.await_args.args[0] == 7  # Daily 방 이름은 room_id 기반
+    assert token.call_args.args == ("jolgsm-7", "1")  # 방 이름은 room_id 기반, identity 는 user_id
 
 
 def test_join_private_room_without_password_fail(client):
@@ -168,10 +166,8 @@ def test_join_private_room_without_password_fail(client):
 def test_join_private_room_with_invite_bypass(client):
     room = make_room(is_private=True, password_hash="$2b$12$hash")
     with patch("app.services.room_service.RoomRepository") as MockRepo, \
-         patch("app.services.room_service.video_client.ensure_room",
-               new_callable=AsyncMock, return_value="https://jolgsm.daily.co/jolgsm-room-1"), \
          patch("app.services.room_service.video_client.create_video_token",
-               new_callable=AsyncMock, return_value={"token": "bypass-token"}):
+               return_value={"token": "bypass-token", "url": "wss://t"}):
         MockRepo.return_value.get_by_id.return_value = room
         MockRepo.return_value.has_valid_invite.return_value = True
         res = client.post("/rooms/1/join")
