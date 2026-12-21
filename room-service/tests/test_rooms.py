@@ -171,7 +171,9 @@ def test_join_room_fail_when_not_found(client):
 
 def test_join_room_when_full_fail(client):
     room = make_room(participant_count=9)
-    with patch("app.services.room_service.RoomRepository") as MockRepo:
+    # 정원 검사는 DB 값이 아니라 웹소켓 매니저의 접속자 수를 기준으로 한다
+    with patch("app.services.room_service.RoomRepository") as MockRepo, \
+         patch("app.routers.websocket.manager.get_participant_count", return_value=9):
         MockRepo.return_value.get_by_id.return_value = room
         res = client.post("/rooms/1/join")
     assert res.status_code == 409
