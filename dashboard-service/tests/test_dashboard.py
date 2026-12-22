@@ -114,8 +114,7 @@ def test_get_activity_stats_empty_sessions(client):
 
 # --- DashboardService 단위 테스트 ---
 
-from datetime import date
-from app.services.dashboard_service import DashboardService
+from app.services.dashboard_service import DashboardService, kst_today
 
 
 def test_service_calculate_activity_stats_empty():
@@ -142,7 +141,7 @@ def test_service_calculate_activity_stats_averages():
 def test_service_build_execution_rate_defaults():
     svc = DashboardService()
     result = svc.build_execution_rate(1, {})
-    assert result.date == date.today()
+    assert result.date == kst_today()  # 서비스는 KST 날짜를 쓴다 (CI 서버는 UTC 라 date.today() 와 어긋남)
     assert result.execution_rate == 0.0
 
 
