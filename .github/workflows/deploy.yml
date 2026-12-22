@@ -17,6 +17,10 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+  # front_end 는 main 에 합쳐져도 이 레포를 깨울 방법(토큰)이 없다.
+  # 대신 5분마다 front_end main 의 커밋이 이미 배포된 것인지 확인하고, 새 커밋이면 배포한다.
+  schedule:
+    - cron: "*/5 * * * *"
 
 concurrency:
   group: deploy-production
@@ -26,14 +30,45 @@ permissions:
   contents: read
 
 jobs:
+  # front_end(public) main 의 최신 커밋을 조회하고, 그 커밋이 이미 배포됐는지(캐시 키) 확인한다.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      front_sha: ${{ steps.sha.outputs.front }}
+      deployed: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - id: sha
+        run: |
+          set -euo pipefail
+          front=$(curl -fsS https://api.github.com/repos/JolGSM/front_end/commits/main | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+          echo "front=$front" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .deployed-marker
+          key: front-deployed-${{ steps.sha.outputs.front }}
+          lookup-only: true
+
   deploy:
-    # CI 가 성공했을 때만. 수동 실행은 항상 허용.
+    needs: check
+    # CI 가 성공했을 때만. 수동 실행은 항상 허용. 5분 주기 실행은 front_end 에 새 커밋이 있을 때만.
     # 포크 PR 의 'main' 브랜치로 트리거되는 것을 막기 위해 push 이벤트만 허용한다.
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && needs.check.outputs.deployed != 'true') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
+      # 이 front_end 커밋은 '시도했다'고 먼저 표시한다 (실패해도 5분마다 같은 배포를 되풀이하지 않게).
+      # 실패하면 Actions 에서 수동 실행(Run workflow)으로 다시 돌린다.
+      - name: front_end 커밋 배포 표시
+        run: echo "${{ needs.check.outputs.front_sha }}" > .deployed-marker
+      - uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .deployed-marker
+          key: front-deployed-${{ needs.check.outputs.front_sha }}
+
       - name: SSH 설정
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
