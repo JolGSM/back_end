@@ -54,9 +54,16 @@ async def _reject(ws: WebSocket, code: int = 4001) -> None:
     await ws.close(code=code)
 
 
+def _token_from_header(ws: WebSocket) -> str:
+    auth = ws.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        return auth[7:]
+    return ""
+
+
 @router.websocket("/ws/cv/sessions/{session_id}/stream/ingest")
-async def cv_ingest(ws: WebSocket, session_id: int, token: str = ""):
-    if _decode_token(token) is None:
+async def cv_ingest(ws: WebSocket, session_id: int):
+    if _decode_token(_token_from_header(ws)) is None:
         await _reject(ws)
         return
     await ws.accept()
