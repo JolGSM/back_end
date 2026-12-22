@@ -1,3 +1,6 @@
+from collections import defaultdict, deque
+from time import monotonic
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from app.core.security import get_current_user, get_raw_token
@@ -5,12 +8,33 @@ from app.db.session import get_db
 from app.schemas.common import SuccessResponse
 from app.schemas.llm import (
     ScheduleFeedbackRequest, DailyFeedbackRequest,
-    FeedbackResponse, FeedbackListResponse,
+    FeedbackResponse, FeedbackListResponse, ChatRequest, ChatResponse,
 )
 from app.services.llm_service import LlmService
-from app.clients import calendar_client, session_client, execution_client
+from app.clients import calendar_client, session_client, execution_client, chatbot_client
+from app.core.exceptions import ChatbotRateLimited
 
 router = APIRouter(prefix="/ai/llm", tags=["AI LLM"])
+
+CHAT_LIMIT = 10  # 사용자당 1분 질문 수 (LLM 키 한도 보호)
+# shortcut: 프로세스 메모리 카운터 — 워커·인스턴스를 늘리면 Redis 같은 공유 저장소로 옮긴다
+chat_calls: defaultdict[int, deque] = defaultdict(deque)
+
+
+def limit_chat(user_id: int = Depends(get_current_user)) -> None:
+    calls, now = chat_calls[user_id], monotonic()
+    while calls and now - calls[0] >= 60:
+        calls.popleft()
+    if len(calls) >= CHAT_LIMIT:
+        raise ChatbotRateLimited()
+    calls.append(now)
+
+
+@router.post("/chat", response_model=SuccessResponse[ChatResponse], dependencies=[Depends(limit_chat)])
+async def chat(payload: ChatRequest):
+    history = [turn.model_dump() for turn in payload.history]
+    answer = await chatbot_client.request_chat(payload.message, history)
+    return SuccessResponse(data=ChatResponse(answer=answer))
 
 
 @router.post("/feedback/schedule", response_model=SuccessResponse[FeedbackResponse])

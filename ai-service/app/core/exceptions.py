@@ -41,3 +41,21 @@ class AiNotConfigured(JolGsmException):
             message="ANTHROPIC_API_KEY가 설정되지 않았습니다.",
             status_code=503,
         )
+
+
+class ChatbotUnavailable(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="CHATBOT_UNAVAILABLE",
+            message="챗봇이 지금 답할 수 없어요. 잠시 후 다시 시도해 주세요.",
+            status_code=503,
+        )
+
+
+class ChatbotRateLimited(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="CHATBOT_RATE_LIMITED",
+            message="질문이 너무 많아요. 1분 뒤에 다시 시도해 주세요.",
+            status_code=429,
+        )
