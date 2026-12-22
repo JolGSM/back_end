@@ -41,7 +41,7 @@ jobs:
       - id: sha
         run: |
           set -euo pipefail
-          front=$(curl -fsS https://api.github.com/repos/JolGSM/front_end/commits/main | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+          front=$(curl -fsS -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/JolGSM/front_end/commits/main | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
           echo "front=$front" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache/restore@v4
@@ -54,7 +54,7 @@ jobs:
     needs: check
     # CI 가 성공했을 때만. 수동 실행은 항상 허용. 5분 주기 실행은 front_end 에 새 커밋이 있을 때만.
     # 포크 PR 의 'main' 브랜치로 트리거되는 것을 막기 위해 push 이벤트만 허용한다.
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && needs.check.outputs.deployed != 'true') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && needs.check.result == 'success' && needs.check.outputs.deployed != 'true') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
