@@ -1,0 +1,45 @@
+# 졸음·딴짓 감지 서버(front_end/detector-helper + ai_dp develop-2 detection-ai) — DB VM 에서 단독 실행.
+#   소스 준비(DB VM, ~/detector): server.py(front_end/detector-helper), detection-ai/src, detection-ai/runs/detect/train_full/weights/best.pt
+#   실행: cd ~/app/deploy && docker compose -f detector.compose.yml up -d --build
+#   프론트의 /detector/* 는 Next rewrites 로 이 서버(DETECTOR_URL)에 전달된다 (frontend 빌드 때 DETECTOR_URL 지정).
+#
+# 주의: detector-helper/server.py 는 전역 세션 1개만 들고 있어, 동시에 여러 명이 세션을 시작하면 서로 덮어쓴다.
+#       (사용자 PC 에서 혼자 돌리는 헬퍼로 만들어진 구조) 한 번에 한 명 기준으로만 정상 동작한다.
+# CPU 전용 torch 를 쓰므로 느리다 (1 vCPU 에서는 프레임당 수백 ms).
+
+services:
+  detector:
+    build:
+      context: ${DETECTOR_DIR:-/home/ubuntu/detector}
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        # 학교 VM 은 80 포트(http) 아웃바운드가 막혀 apt 를 못 쓴다 → apt 대신 headless OpenCV(pip, https)를 쓴다
+        RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+            && pip install --no-cache-dir "ultralytics>=8.3" "fastapi>=0.115" "uvicorn>=0.30" "httpx>=0.27" numpy \
+            && pip uninstall -y opencv-python \
+            && pip install --no-cache-dir opencv-python-headless
+        WORKDIR /detector
+        COPY . .
+        ENV DETECTION_AI_DIR=/detector/detection-ai
+        EXPOSE 8765
+        CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8765"]
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: ${DETECTOR_BACKEND_URL:-https://jolgsm.https.gsmsv.site/backend}
+      YOLO_CONFIG_DIR: /tmp/ultralytics
+    ports: ["8765:8765"]
+    mem_limit: 900m   # DB VM 의 MySQL 을 보호
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8765/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1400"

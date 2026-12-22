@@ -25,6 +25,9 @@ COPY . .
 # useRoomSocket 이 {WS_URL}/rooms/{id}/ws 로 만들므로 /ws 까지만 지정.
 ARG NEXT_PUBLIC_WS_URL=wss://jolgsm.https.gsmsv.site/ws
 ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+# 졸음·딴짓 감지 서버(DB VM)로 가는 /detector/* 프록시 대상 (next.config.ts rewrites)
+ARG DETECTOR_URL=http://10.0.0.235:8765
+ENV DETECTOR_URL=$DETECTOR_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
@@ -33,6 +36,8 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ARG DETECTOR_URL=http://10.0.0.235:8765
+ENV DETECTOR_URL=$DETECTOR_URL
 
 # 루트로 돌리지 않는다
 RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
