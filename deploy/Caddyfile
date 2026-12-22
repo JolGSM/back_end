@@ -19,6 +19,7 @@
 	#   - script-src 'unsafe-inline': Next.js 가 인라인 스크립트(hydration)를 쓴다.
 	#   - connect-src wss://: 방 채팅 웹소켓 (/ws/rooms/*)
 	#   - LiveKit(화상통화): livekit-client 가 *.livekit.cloud 로 https/wss 연결한다. 빼면 영상이 안 붙는다.
+	#   - http://127.0.0.1:39281: 사용자 PC 의 웹 차단 에이전트(JolGSM-vpn-agent) 로컬 API
 	#   - ONNX/WASM 모델을 브라우저에서 돌리게 되면 script-src 에 'wasm-unsafe-eval' 추가 필요
 	# Permissions-Policy: 카메라/마이크/화면공유/전체화면은 자기 페이지에서만 허용한다.
 	header {
@@ -27,7 +28,7 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' wss://jolgsm.https.gsmsv.site https://*.livekit.cloud wss://*.livekit.cloud; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' wss://jolgsm.https.gsmsv.site https://*.livekit.cloud wss://*.livekit.cloud http://127.0.0.1:39281 http://localhost:39281; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		-Server
 		-X-Powered-By
 	}
