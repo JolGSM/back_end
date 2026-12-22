@@ -7,6 +7,7 @@ from app.db.session import engine
 from app.models.cv_event import CvEvent  # noqa: F401
 from app.models.llm_feedback import LlmFeedback  # noqa: F401
 from app.routers.cv import router as cv_router
+from app.routers.cv_stream import router as cv_stream_router
 from app.routers.llm import router as llm_router
 
 
@@ -28,6 +29,7 @@ def handle_jolgsm_exception(request: Request, exc: JolGsmException):
 
 
 app.include_router(cv_router)
+app.include_router(cv_stream_router)
 app.include_router(llm_router)
 
 
