@@ -1,0 +1,46 @@
+# 사용법 챗봇(ai_dp 의 app/ + obot_rag/) — llm-agent 처럼 DB VM 에서 단독 실행한다.
+#   소스: https://github.com/JolGSM/ai_dp 를 DB VM 의 ~/ai_dp 에 둔다 (DB VM 에 git 이 없어 scp 로 복사).
+#   실행: cd ~/app/deploy && docker compose -p jolgsm-chatbot -f chatbot.compose.yml up -d --build
+#   앱 VM 의 deploy/.env 에 CHATBOT_URL=http://<DB VM 내부 IP>:8012 를 넣으면 ai-service 가 이 서버를 쓴다.
+#
+# 챗봇 서버에는 인증이 없다. 사설 IP 에만 열고(DB_BIND_IP), 외부에서는 ai-service 를 거쳐서만 부른다.
+# 환경변수(DB VM 의 deploy/.env)는 .env.example 의 '사용법 챗봇' 항목 참고.
+
+services:
+  chatbot:
+    build:
+      context: ${CHATBOT_DIR:-/home/ubuntu/ai_dp}
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        WORKDIR /service
+        RUN pip install --no-cache-dir "fastapi>=0.139,<1" "uvicorn[standard]>=0.51,<1" \
+            "numpy>=1.26,<3" "httpx>=0.27,<1" "python-dotenv>=1,<2"
+        COPY app/ app/
+        COPY obot_rag/ obot_rag/
+        RUN useradd --system --uid 10001 app
+        USER app
+        CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8012"]
+    restart: unless-stopped
+    environment:
+      OBOT_EMBED_KEY: ${OBOT_EMBED_KEY:?deploy/.env 에 OBOT_EMBED_KEY 필요}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OBOT_LLM_KEY: ${OBOT_LLM_KEY:-}
+    ports: ["${DB_BIND_IP:?deploy/.env 에 DB_BIND_IP 필요}:8012:8012"]
+    mem_limit: 256m   # DB VM 의 MySQL 을 보호
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8012/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+# GSM SV VM 의 MTU 가 1400 이라 외부 API(TLS) 호출이 끊기지 않게 맞춘다 (docker-compose.yml 과 동일)
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1400"
