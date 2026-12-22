@@ -40,6 +40,12 @@
 		reverse_proxy room-service:8007
 	}
 
+	# 졸음·딴짓 감지의 바운딩박스 프레임 스트림 (ai-service). 경로를 그대로 넘기므로 handle 을 쓴다.
+	#   브라우저 구독: /ws/cv/sessions/{id}/stream?token=   감지 서버(DB VM) 전송: .../stream/ingest
+	handle /ws/cv/* {
+		reverse_proxy ai-service:8010
+	}
+
 	# --- API 문서 비공개 ----------------------------------------------
 	# FastAPI 의 /docs, /redoc, /openapi.json 은 외부에 노출하지 않는다.
 	# (지금은 gateway 가 꺼 두었지만, 설정이 바뀌어도 열리지 않도록 여기서 한 번 더 막는다)

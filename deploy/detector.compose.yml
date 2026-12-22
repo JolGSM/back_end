@@ -15,7 +15,7 @@ services:
         FROM python:3.12-slim
         # 학교 VM 은 80 포트(http) 아웃바운드가 막혀 apt 를 못 쓴다 → apt 대신 headless OpenCV(pip, https)를 쓴다
         RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
-            && pip install --no-cache-dir "ultralytics>=8.3" "fastapi>=0.115" "uvicorn>=0.30" "httpx>=0.27" numpy \
+            && pip install --no-cache-dir "ultralytics>=8.3" "fastapi>=0.115" "uvicorn>=0.30" "httpx>=0.27" "websocket-client>=1.7" numpy \
             && pip uninstall -y opencv-python \
             && pip install --no-cache-dir opencv-python-headless
         WORKDIR /detector
@@ -26,6 +26,7 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: ${DETECTOR_BACKEND_URL:-https://jolgsm.https.gsmsv.site/backend}
+      STREAM_WS_BASE: ${DETECTOR_STREAM_WS_BASE:-wss://jolgsm.https.gsmsv.site}   # 박스 프레임을 ai-service CV 스트림으로 보낸다
       YOLO_CONFIG_DIR: /tmp/ultralytics
     ports: ["8765:8765"]
     mem_limit: 900m   # DB VM 의 MySQL 을 보호
