@@ -25,12 +25,17 @@ def _kst_date(iso: str) -> date:
     return dt.astimezone(KST).date()
 
 
+def _fmt_seconds(seconds: int) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m}분 {s}초" if m and s else f"{m}분" if m else f"{s}초"
+
+
 def _pattern_text(cv: dict) -> str:
     drowsy, distraction = cv.get("drowsy_count") or 0, cv.get("distraction_count") or 0
     if not (drowsy or distraction):
         return ""
-    return (f"졸음 {drowsy}회({(cv.get('total_drowsy_seconds') or 0) // 60}분), "
-            f"집중 이탈 {distraction}회({(cv.get('total_distraction_seconds') or 0) // 60}분)가 감지되었습니다.")
+    return (f"졸음 {drowsy}회({_fmt_seconds(cv.get('total_drowsy_seconds') or 0)}), "
+            f"집중 이탈 {distraction}회({_fmt_seconds(cv.get('total_distraction_seconds') or 0)})가 감지되었습니다.")
 
 
 class DashboardService:

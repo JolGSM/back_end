@@ -194,3 +194,10 @@ def test_validation_and_not_found_use_error_envelope(client):
     res = client.get("/no-such-route")
     assert res.status_code == 404
     assert res.json() == {"success": False, "error": {"code": "HTTP_404", "message": "Not Found"}}
+
+
+def test_pattern_text_shows_seconds_under_a_minute():
+    from app.services.dashboard_service import _pattern_text
+    text = _pattern_text({"drowsy_count": 0, "distraction_count": 7, "total_distraction_seconds": 7})
+    assert "7회(7초)" in text and "0분" not in text
+    assert "1분 30초" in _pattern_text({"drowsy_count": 1, "total_drowsy_seconds": 90})

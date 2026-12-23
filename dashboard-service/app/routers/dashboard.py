@@ -69,7 +69,9 @@ async def get_weekly_report(
     drowsy_count = 0
     distraction_count = 0
     try:
-        cv_data = await ai_client.get_cv_summary(user_id, token)
+        # 이번 주 기록만 센다 (공부 시간·세션은 이번 주 기준인데 졸음만 전체 기간이면 비율이 어긋남)
+        cv_data = await ai_client.get_cv_summary(
+            user_id, token, str(start_date), str(start_date + timedelta(days=6)))
         drowsy_count = cv_data.get("drowsy_count") or 0
         distraction_count = cv_data.get("distraction_count") or 0
     except DashboardServiceUnavailable:
