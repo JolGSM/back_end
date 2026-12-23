@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -16,11 +17,16 @@ def to_kst_naive(dt: datetime | None) -> datetime | None:
     return dt.astimezone(KST).replace(tzinfo=None) if dt is not None and dt.tzinfo else dt
 
 
+Priority = Literal["높음", "보통", "낮음"]
+
+
 class EventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=5000)
     start_at: datetime
     end_at: datetime
+    goal_minutes: int | None = Field(default=None, ge=1, le=24 * 60)
+    priority: Priority = "보통"
 
     @model_validator(mode="after")
     def validate_time_range(self):
@@ -33,6 +39,9 @@ class EventUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     start_at: datetime | None = None
     end_at: datetime | None = None
+    goal_minutes: int | None = Field(default=None, ge=1, le=24 * 60)
+    priority: Priority | None = None
+    completed: bool | None = None
 
     @model_validator(mode="after")
     def validate_time_range(self):
@@ -47,6 +56,9 @@ class EventResponse(BaseModel):
     description: str | None
     start_at: datetime
     end_at: datetime
+    goal_minutes: int | None = None
+    priority: str = "보통"
+    completed: bool = False
     created_at: datetime
     updated_at: datetime
 

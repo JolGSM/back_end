@@ -4,7 +4,7 @@ from app.core.security import get_current_user, get_raw_token
 from app.schemas.execution import ExecutionResponse
 from app.schemas.common import SuccessResponse
 from app.services.execution_service import ExecutionService, KST
-from app.clients import calendar_client, session_client
+from app.clients import calendar_client
 
 router = APIRouter(prefix="/executions", tags=["Executions"])
 
@@ -18,8 +18,7 @@ async def get_execution_rate(
         date = datetime.now(KST).date()
 
     events = await calendar_client.get_events_by_date(str(date), token)
-    sessions = await session_client.get_sessions(token)
 
     service = ExecutionService()
-    result = service.calculate_execution_rate(user_id, date, events, sessions)
+    result = service.calculate_execution_rate(user_id, date, events)
     return SuccessResponse(data=ExecutionResponse(**result))

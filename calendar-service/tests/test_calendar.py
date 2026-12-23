@@ -26,6 +26,9 @@ def make_event(**kwargs):
         "description": None,
         "start_at": NOW,
         "end_at": NOW,
+        "goal_minutes": None,
+        "priority": "보통",
+        "completed": False,
         "created_at": NOW,
         "updated_at": NOW,
     }
