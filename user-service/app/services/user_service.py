@@ -27,6 +27,13 @@ class UserService:
         user = self.repo.update(user, **update_data)
         return ProfileResponse.model_validate(user)
 
+    def set_profile_image_url(self, user_id: int, url: str) -> ProfileResponse:
+        user = self.repo.get_by_id(user_id)
+        if not user:
+            raise UserNotFound()
+        user = self.repo.update(user, profile_image_url=url)
+        return ProfileResponse.model_validate(user)
+
     def clear_profile_image(self, user_id: int) -> ProfileResponse:
         user = self.repo.get_by_id(user_id)
         if not user:

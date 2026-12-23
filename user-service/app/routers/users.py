@@ -66,7 +66,7 @@ async def upload_profile_image(
     version = int(time.time())
     url = f"/users/{user_id}/profile-image?v={version}"
     service = UserService(db)
-    result = service.update_profile(user_id, ProfileUpdate(profile_image_url=url))
+    result = service.set_profile_image_url(user_id, url)
     return SuccessResponse(data=result)
 
 
