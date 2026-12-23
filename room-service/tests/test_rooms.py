@@ -262,3 +262,15 @@ def test_password_attempts_lock_after_repeated_failures():
     a.check(1, 11)  # 다른 방도 영향 없음
     a.reset(1, 10)
     a.check(1, 10)
+
+
+def test_password_over_72_bytes_is_rejected_not_truncated():
+    import pytest
+    from pydantic import ValidationError
+    from app.schemas.room import JoinRequest, RoomCreate
+
+    assert JoinRequest(password="가" * 24).password == "가" * 24      # 72바이트
+    with pytest.raises(ValidationError):
+        JoinRequest(password="가" * 30)                               # 90바이트
+    with pytest.raises(ValidationError):
+        RoomCreate(name="r", is_private=True, password="가" * 25)    # 75바이트
