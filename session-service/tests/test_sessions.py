@@ -142,10 +142,10 @@ def test_end_session_fail_when_already_ended(client):
     MockRepo.return_value.update.assert_not_called()
 
 
-def test_pause_caps_overlong_and_negative_elapsed(client):
+def test_pause_gives_no_credit_for_abandoned_or_negative_elapsed(client):
     from datetime import timedelta
     from app.services.session_service import MAX_SEGMENT_SECONDS
-    for started, expected in [(NOW - timedelta(days=3), MAX_SEGMENT_SECONDS), (NOW + timedelta(hours=1), 0)]:
+    for started, expected in [(NOW - timedelta(days=3), 0), (NOW - timedelta(seconds=MAX_SEGMENT_SECONDS - 60), MAX_SEGMENT_SECONDS - 60), (NOW + timedelta(hours=1), 0)]:
         session = make_session(status="in_progress", started_at=started)
         with patch("app.services.session_service.SessionRepository") as MockRepo:
             MockRepo.return_value.get_by_id.return_value = session

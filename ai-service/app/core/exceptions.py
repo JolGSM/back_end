@@ -59,3 +59,21 @@ class ChatbotRateLimited(JolGsmException):
             message="질문이 너무 많아요. 1분 뒤에 다시 시도해 주세요.",
             status_code=429,
         )
+
+
+class FeedbackSessionNotEnded(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="FEEDBACK_SESSION_NOT_ENDED",
+            message="아직 끝나지 않은 세션이에요. 세션을 종료한 뒤에 피드백을 만들 수 있어요.",
+            status_code=409,
+        )
+
+
+class FeedbackRateLimited(JolGsmException):
+    def __init__(self):
+        super().__init__(
+            code="FEEDBACK_RATE_LIMITED",
+            message="피드백 요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.",
+            status_code=429,
+        )
