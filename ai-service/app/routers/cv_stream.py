@@ -5,7 +5,9 @@ from typing import Dict, List
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from jose import JWTError, jwt
 
+from app.clients import session_client
 from app.core.config import settings
+from app.core.exceptions import AiServiceUnavailable, CvForbidden, CvSessionNotFound
 
 router = APIRouter()
 
@@ -61,10 +63,25 @@ def _token_from_header(ws: WebSocket) -> str:
     return ""
 
 
+async def _authorize(ws: WebSocket, session_id: int, token: str) -> bool:
+    """토큰이 유효하고 그 사용자의 세션일 때만 허용한다 (세션 번호만 바꿔서 남의 스트림을 보거나 주입하는 것을 막는다)."""
+    if _decode_token(token) is None:
+        await _reject(ws)
+        return False
+    try:
+        await session_client.get_session(session_id, token)
+    except (CvForbidden, CvSessionNotFound):
+        await _reject(ws, 4003)
+        return False
+    except AiServiceUnavailable:
+        await _reject(ws, 1011)
+        return False
+    return True
+
+
 @router.websocket("/ws/cv/sessions/{session_id}/stream/ingest")
 async def cv_ingest(ws: WebSocket, session_id: int):
-    if _decode_token(_token_from_header(ws)) is None:
-        await _reject(ws)
+    if not await _authorize(ws, session_id, _token_from_header(ws)):
         return
     await ws.accept()
     try:
@@ -77,8 +94,7 @@ async def cv_ingest(ws: WebSocket, session_id: int):
 
 @router.websocket("/ws/cv/sessions/{session_id}/stream")
 async def cv_stream(ws: WebSocket, session_id: int, token: str = ""):
-    if _decode_token(token) is None:
-        await _reject(ws)
+    if not await _authorize(ws, session_id, token):
         return
     await ws.accept()
     stream_manager.subscribe(session_id, ws)
