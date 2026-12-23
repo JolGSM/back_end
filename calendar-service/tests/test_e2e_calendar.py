@@ -158,3 +158,24 @@ def test_offset_aware_input_listed_under_kst_date(c):
 def test_naive_input_is_kept_as_is(c):
     d = mk(c, start="2026-03-10T18:00:00", end="2026-03-10T19:00:00").json()["data"]
     assert d["start_at"].startswith("2026-03-10T18:00")
+
+
+def test_goal_priority_completed_are_saved_and_returned(c):
+    r = mk(c, goal_minutes=90, priority="높음")
+    assert r.status_code == 201
+    d = r.json()["data"]
+    assert (d["goal_minutes"], d["priority"], d["completed"]) == (90, "높음", False)
+    eid = d["event_id"]
+    got = c.get(f"/calendar/events/{eid}", headers=tok(1)).json()["data"]
+    assert (got["goal_minutes"], got["priority"]) == (90, "높음")
+    p = c.patch(f"/calendar/events/{eid}", headers=tok(1), json={"completed": True}).json()["data"]
+    assert p["completed"] is True and p["goal_minutes"] == 90
+    p = c.patch(f"/calendar/events/{eid}", headers=tok(1), json={"completed": False}).json()["data"]
+    assert p["completed"] is False
+
+
+def test_defaults_and_validation_for_new_fields(c):
+    d = mk(c).json()["data"]
+    assert (d["goal_minutes"], d["priority"], d["completed"]) == (None, "보통", False)
+    assert mk(c, priority="엄청").status_code == 422
+    assert mk(c, goal_minutes=0).status_code == 422

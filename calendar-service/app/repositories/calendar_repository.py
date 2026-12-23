@@ -24,10 +24,11 @@ class CalendarRepository:
             .all()
         )
 
-    def create(self, user_id: int, title: str, description: str | None, start_at, end_at) -> CalendarEvent:
+    def create(self, user_id: int, title: str, description: str | None, start_at, end_at,
+               goal_minutes: int | None = None, priority: str = "보통") -> CalendarEvent:
         event = CalendarEvent(
             user_id=user_id, title=title, description=description,
-            start_at=start_at, end_at=end_at
+            start_at=start_at, end_at=end_at, goal_minutes=goal_minutes, priority=priority, completed=False,
         )
         self.db.add(event)
         self.db.commit()

@@ -15,6 +15,8 @@ class CalendarService:
             description=payload.description,
             start_at=to_kst_naive(payload.start_at),
             end_at=to_kst_naive(payload.end_at),
+            goal_minutes=payload.goal_minutes,
+            priority=payload.priority,
         )
         return EventResponse.model_validate(event)
 
