@@ -71,3 +71,17 @@ def test_owner_can_ingest_and_subscriber_receives_frame():
             with client.websocket_connect(ingest_url(), headers={"Authorization": f"Bearer {tok}"}) as producer:
                 producer.send_json({"session_id": 10, "frame": "abc", "status": "normal", "perclos": 0})
                 assert sub.receive_json()["frame"] == "abc"
+
+
+def test_user_summary_period_filter():
+    from datetime import date, datetime, timezone
+    from types import SimpleNamespace
+    from app.services.cv_service import _in_period
+
+    ev = lambda dt: SimpleNamespace(start_time=dt)
+    inside = ev(datetime(2026, 12, 22, 20, 0, tzinfo=timezone.utc))   # KST 12-23 05:00
+    before = ev(datetime(2026, 12, 20, 1, 0))                         # naive = UTC
+    assert _in_period(inside, date(2026, 12, 21), date(2026, 12, 27))
+    assert not _in_period(before, date(2026, 12, 21), date(2026, 12, 27))
+    assert _in_period(before, None, None)
+    assert _in_period(ev(datetime(2026, 12, 27, 16, 0, tzinfo=timezone.utc)), date(2026, 12, 21), date(2026, 12, 28))

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from app.clients import session_client
 from app.core.exceptions import CvForbidden
@@ -43,11 +45,13 @@ def get_session_summary(
             response_model=SuccessResponse[CvSummaryResponse])
 def get_user_summary(
     user_id: int,
+    start_date: date | None = Query(default=None, description="이 날(KST)부터. 없으면 전체 기간"),
+    end_date: date | None = Query(default=None, description="이 날(KST)까지(포함)"),
     caller_id: int = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if caller_id != user_id:
         raise CvForbidden()
     service = CvService(db)
-    result = service.get_user_summary(user_id)
+    result = service.get_user_summary(user_id, start_date, end_date)
     return SuccessResponse(data=result)
