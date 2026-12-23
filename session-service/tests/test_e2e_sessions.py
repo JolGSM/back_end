@@ -149,10 +149,42 @@ def test_not_found_404(env):
     assert c.post("/sessions/999/end", headers=tok(1)).status_code == 404
 
 
-def test_abandoned_segment_capped_at_12h(env):
+def test_abandoned_segment_earns_no_study_time(env):
     c, Local = env
     h = tok(1)
     sid = c.post("/sessions", headers=h).json()["data"]["session_id"]
     backdate(Local, sid, started_at=48 * 3600)
     d = c.post(f"/sessions/{sid}/end", headers=h).json()["data"]
-    assert d["total_study_seconds"] == 12 * 3600
+    assert d["total_study_seconds"] == 0
+
+
+def test_stale_in_progress_session_is_auto_ended_on_list_and_does_not_block_new_session(env):
+    c, Local = env
+    h = tok(1)
+    sid = c.post("/sessions", headers=h).json()["data"]["session_id"]
+    backdate(Local, sid, started_at=48 * 3600)
+    listed = c.get("/sessions", headers=h).json()["data"]
+    assert [(s["status"], s["total_study_seconds"]) for s in listed] == [("ended", 0)]
+    assert listed[0]["ended_at"] is not None
+    assert c.post("/sessions", headers=h).status_code == 201  # 방치 세션 때문에 새 세션이 막히지 않는다
+
+
+def test_stale_paused_session_keeps_study_time_and_is_ended_on_start(env):
+    c, Local = env
+    h = tok(1)
+    sid = c.post("/sessions", headers=h).json()["data"]["session_id"]
+    backdate(Local, sid, started_at=3600)
+    c.post(f"/sessions/{sid}/pause", headers=h)
+    backdate(Local, sid, paused_at=30 * 3600)
+    assert c.post("/sessions", headers=h).status_code == 201
+    old = c.get(f"/sessions/{sid}", headers=h).json()["data"]
+    assert old["status"] == "ended"
+    assert 3590 <= old["total_study_seconds"] <= 3610  # 멈추기 전까지 공부한 시간은 남는다
+
+
+def test_recent_session_is_not_auto_ended(env):
+    c, Local = env
+    h = tok(1)
+    sid = c.post("/sessions", headers=h).json()["data"]["session_id"]
+    backdate(Local, sid, started_at=11 * 3600)
+    assert c.get(f"/sessions/{sid}", headers=h).json()["data"]["status"] == "in_progress"

@@ -1,4 +1,5 @@
 from datetime import datetime
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session as DBSession
 from app.models.session import Session
 
@@ -22,6 +23,16 @@ class SessionRepository:
             Session.user_id == user_id,
             Session.status == "paused"
         ).first()
+
+    def get_stale(self, user_id: int, cutoff: datetime) -> list[Session]:
+        """cutoff 이전부터 그대로인(진행 중이거나 일시정지 상태로 방치된) 세션."""
+        return self.db.query(Session).filter(
+            Session.user_id == user_id,
+            or_(
+                and_(Session.status == "in_progress", Session.started_at < cutoff),
+                and_(Session.status == "paused", Session.paused_at < cutoff),
+            ),
+        ).all()
 
     def get_by_user(self, user_id: int) -> list[Session]:
         return self.db.query(Session).filter(Session.user_id == user_id).all()
