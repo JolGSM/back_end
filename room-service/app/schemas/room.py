@@ -1,11 +1,21 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+def _check_password_bytes(value: str | None) -> str | None:
+    # bcrypt는 72바이트까지만 보므로 한글 같은 다바이트 문자는 글자 수가 아니라 바이트로 센다
+    # (넘기면 앞부분만 비교되어 일부만 맞아도 입장되는 문제가 생긴다)
+    if value is not None and len(value.encode("utf-8")) > 72:
+        raise ValueError("비밀번호는 72바이트(영문·숫자 72자, 한글 24자) 이하여야 합니다")
+    return value
 
 
 class RoomCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     is_private: bool = False
     password: str | None = Field(default=None, max_length=72)  # bcrypt 입력 한도
+
+    _password_bytes = field_validator("password")(_check_password_bytes)
 
 
 class ParticipantPreview(BaseModel):
@@ -55,6 +65,8 @@ class JoinResponse(BaseModel):
 
 class JoinRequest(BaseModel):
     password: str | None = Field(default=None, max_length=72)
+
+    _password_bytes = field_validator("password")(_check_password_bytes)
 
 
 class InviteCreate(BaseModel):

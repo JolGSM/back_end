@@ -55,6 +55,8 @@ class RoomRepository:
         self.db.commit()
 
     def delete(self, room: Room) -> None:
+        # 방이 사라지면 그 방으로 온 초대도 함께 지운다 (받은 초대 목록에 죽은 초대가 남지 않게)
+        self.db.query(RoomInvite).filter(RoomInvite.room_id == room.room_id).delete()
         self.db.delete(room)
         self.db.commit()
 
