@@ -215,3 +215,70 @@ def test_daily_feedback_success(client):
         res = client.post("/ai/llm/feedback/daily", json={"date": "2026-07-10"})
     assert res.status_code == 200
     assert res.json()["data"]["content"]["execution_summary"] == "요약"
+
+
+# ---- QA 보고서 반영: 피드백 시간대·범위·세션 상태·호출 제한 ----
+
+def test_to_kst_converts_utc_session_times():
+    from app.services.llm_service import to_kst
+    out = to_kst({"started_at": "2026-07-10T08:00:00+00:00", "ended_at": "2026-07-10T09:30:00Z", "total_study_seconds": 5400})
+    assert out["started_at"] == "2026-07-10T17:00:00+09:00"
+    assert out["ended_at"] == "2026-07-10T18:30:00+09:00"
+    assert out["total_study_seconds"] == 5400
+
+
+def test_session_kst_date_uses_korean_day():
+    from app.services.llm_service import session_kst_date
+    # UTC 15:30 은 한국 시간으로 다음 날 00:30
+    assert str(session_kst_date({"ended_at": "2026-07-10T15:30:00+00:00"})) == "2026-07-11"
+
+
+def test_daily_feedback_sends_only_that_days_sessions_in_kst(client):
+    sent = {}
+
+    async def fake_generate(kind, context, token):
+        sent.update(context)
+        return {"execution_summary": "a", "pattern_analysis": "b", "tomorrow_suggestion": "c"}
+
+    sessions = [
+        {"session_id": 1, "status": "ended", "started_at": "2026-07-09T01:00:00+00:00", "ended_at": "2026-07-09T02:00:00+00:00"},
+        {"session_id": 2, "status": "ended", "started_at": "2026-07-10T00:00:00+00:00", "ended_at": "2026-07-10T01:00:00+00:00"},
+    ]
+    with patch("app.clients.session_client.get_sessions", new_callable=AsyncMock, return_value=sessions), \
+         patch("app.clients.execution_client.get_execution_rate", new_callable=AsyncMock, return_value={}), \
+         patch("app.clients.ai_client.request_generate", side_effect=fake_generate), \
+         patch("app.services.llm_service.LlmRepository") as MockRepo:
+        MockRepo.return_value.create.return_value = make_feedback(
+            feedback_type="daily", content='{"execution_summary": "a", "pattern_analysis": "b", "tomorrow_suggestion": "c"}')
+        res = client.post("/ai/llm/feedback/daily", json={"date": "2026-07-10"})
+    assert res.status_code == 200
+    assert [s["session_id"] for s in sent["sessions"]] == [2]
+    assert sent["sessions"][0]["started_at"] == "2026-07-10T09:00:00+09:00"
+
+
+def test_session_feedback_for_unfinished_session_is_409(client):
+    with patch("app.clients.session_client.get_session", new_callable=AsyncMock,
+               return_value={"session_id": 10, "status": "in_progress"}), \
+         patch("app.clients.ai_client.request_generate", new_callable=AsyncMock) as gen, \
+         patch("app.services.llm_service.LlmRepository") as MockRepo:
+        MockRepo.return_value.get_by_session.return_value = None
+        res = client.get("/ai/llm/feedback/session/10")
+    assert res.status_code == 409
+    assert res.json()["error"]["code"] == "FEEDBACK_SESSION_NOT_ENDED"
+    gen.assert_not_called()
+
+
+def test_feedback_generation_is_rate_limited(client):
+    from app.routers import llm
+    llm.feedback_calls.clear()
+    with patch("app.clients.calendar_client.get_events_by_date", new_callable=AsyncMock, return_value=[]), \
+         patch("app.clients.ai_client.request_generate", new_callable=AsyncMock,
+               return_value={"summary": "s", "suggestions": []}), \
+         patch("app.services.llm_service.LlmRepository") as MockRepo:
+        MockRepo.return_value.create.return_value = make_feedback(
+            feedback_type="schedule", content='{"summary": "s", "suggestions": []}')
+        codes = [client.post("/ai/llm/feedback/schedule", json={"date": "2026-07-10"}).status_code
+                 for _ in range(llm.FEEDBACK_LIMIT + 1)]
+    llm.feedback_calls.clear()
+    assert codes[:-1] == [200] * llm.FEEDBACK_LIMIT
+    assert codes[-1] == 429

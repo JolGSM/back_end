@@ -12,13 +12,15 @@ from app.schemas.llm import (
 )
 from app.services.llm_service import LlmService
 from app.clients import calendar_client, session_client, execution_client, chatbot_client
-from app.core.exceptions import ChatbotRateLimited
+from app.core.exceptions import ChatbotRateLimited, FeedbackRateLimited
 
 router = APIRouter(prefix="/ai/llm", tags=["AI LLM"])
 
 CHAT_LIMIT = 10  # 사용자당 1분 질문 수 (LLM 키 한도 보호)
 # shortcut: 프로세스 메모리 카운터 — 워커·인스턴스를 늘리면 Redis 같은 공유 저장소로 옮긴다
 chat_calls: defaultdict[int, deque] = defaultdict(deque)
+FEEDBACK_LIMIT = 10  # 사용자당 1분 피드백 생성 요청 수 (LLM 한도 보호)
+feedback_calls: defaultdict[int, deque] = defaultdict(deque)
 
 
 def limit_chat(user_id: int = Depends(get_current_user)) -> None:
@@ -30,6 +32,15 @@ def limit_chat(user_id: int = Depends(get_current_user)) -> None:
     calls.append(now)
 
 
+def limit_feedback(user_id: int = Depends(get_current_user)) -> None:
+    calls, now = feedback_calls[user_id], monotonic()
+    while calls and now - calls[0] >= 60:
+        calls.popleft()
+    if len(calls) >= FEEDBACK_LIMIT:
+        raise FeedbackRateLimited()
+    calls.append(now)
+
+
 @router.post("/chat", response_model=SuccessResponse[ChatResponse], dependencies=[Depends(limit_chat)])
 async def chat(payload: ChatRequest):
     history = [turn.model_dump() for turn in payload.history]
@@ -37,7 +48,7 @@ async def chat(payload: ChatRequest):
     return SuccessResponse(data=ChatResponse(answer=answer))
 
 
-@router.post("/feedback/schedule", response_model=SuccessResponse[FeedbackResponse])
+@router.post("/feedback/schedule", response_model=SuccessResponse[FeedbackResponse], dependencies=[Depends(limit_feedback)])
 async def schedule_feedback(
     payload: ScheduleFeedbackRequest,
     user_id: int = Depends(get_current_user),
@@ -50,7 +61,7 @@ async def schedule_feedback(
     return SuccessResponse(data=result)
 
 
-@router.get("/feedback/session/{session_id}", response_model=SuccessResponse[FeedbackResponse])
+@router.get("/feedback/session/{session_id}", response_model=SuccessResponse[FeedbackResponse], dependencies=[Depends(limit_feedback)])
 async def session_feedback(
     session_id: int,
     user_id: int = Depends(get_current_user),
@@ -63,7 +74,7 @@ async def session_feedback(
     return SuccessResponse(data=result)
 
 
-@router.post("/feedback/daily", response_model=SuccessResponse[FeedbackResponse])
+@router.post("/feedback/daily", response_model=SuccessResponse[FeedbackResponse], dependencies=[Depends(limit_feedback)])
 async def daily_feedback(
     payload: DailyFeedbackRequest,
     user_id: int = Depends(get_current_user),
