@@ -1,5 +1,6 @@
 """Real end-to-end flow tests: router -> service -> repository -> SQLAlchemy -> SQLite.
 Only outbound HTTP (video / user-service clients) is mocked."""
+import asyncio
 import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "1234")
@@ -59,7 +60,6 @@ def env(monkeypatch):
         return fid in friends["ids"]
 
     monkeypatch.setattr(user_client, "is_friend", fake_is_friend)
-    monkeypatch.setattr(wsmod, "GRACE_SECONDS", 0)
     wsmod.manager._rooms.clear()
     wsmod.manager._allowed.clear()
     wsmod.user_connections.clear()
@@ -247,3 +247,96 @@ def test_response_datetimes_carry_timezone(env):
     d = mkroom(c).json()["data"]
     got = c.get(f"/rooms/{d['room_id']}", headers=tok(1)).json()["data"]
     assert datetime.fromisoformat(got["created_at"].replace("Z", "+00:00")).tzinfo is not None
+
+
+class _LeavingSocket:
+    """접속하자마자 나가는 가짜 소켓"""
+    def __init__(self):
+        self.sent, self.closed_code = [], None
+
+    async def accept(self):
+        pass
+
+    async def send_json(self, message):
+        self.sent.append(message)
+
+    async def receive_json(self):
+        raise RuntimeError("disconnected")
+
+    async def close(self, code=1000):
+        self.closed_code = code
+
+
+def _enter_and_leave(Local, rid, uid=1):
+    """핸들러를 직접 끝까지 실행한다. TestClient는 연결을 끊을 때 퇴장 후 처리(finally)를 취소해서 자동 종료를 검증하지 못한다."""
+    ws = _LeavingSocket()
+    with Local() as db:
+        asyncio.run(wsmod.websocket_endpoint(ws, rid, raw_tok(uid, nickname="u"), db))
+    return ws
+
+
+def _listed_ids(c, uid=1):
+    return {r["room_id"] for r in c.get("/rooms", headers=tok(uid)).json()["data"]}
+
+
+def test_empty_room_stays_after_last_participant_leaves(env):
+    """마지막 사람이 나가도 방은 목록에 남고 다시 들어갈 수 있다"""
+    c, Local, _ = env
+    rid = mkroom(c).json()["data"]["room_id"]
+    assert _enter_and_leave(Local, rid).sent[0]["type"] == "room:user_joined"
+    assert rid in _listed_ids(c)
+    assert c.get(f"/rooms/{rid}", headers=tok(1)).json()["data"]["is_active"] is True
+    assert c.post(f"/rooms/{rid}/join", headers=tok(2)).status_code == 201
+
+
+def test_owner_can_keep_multiple_rooms(env):
+    """한 사람이 방을 여러 개 만들고 옮겨 다녀도 모두 남는다"""
+    c, Local, _ = env
+    a = mkroom(c, name="a").json()["data"]["room_id"]
+    _enter_and_leave(Local, a)
+    b = mkroom(c, name="b").json()["data"]["room_id"]
+    _enter_and_leave(Local, b)
+    assert {a, b} <= _listed_ids(c)
+
+
+def test_private_room_access_survives_empty_room(env):
+    """비밀번호로 들어온 사람이 혼자 있다가 새로고침해도 다시 접속할 수 있다"""
+    c, Local, _ = env
+    rid = mkroom(c, is_private=True, password="pw").json()["data"]["room_id"]
+    assert c.post(f"/rooms/{rid}/join", headers=tok(2), json={"password": "pw"}).status_code == 201
+    assert _enter_and_leave(Local, rid, uid=2).closed_code is None
+    assert _enter_and_leave(Local, rid, uid=2).closed_code is None
+    assert _enter_and_leave(Local, rid, uid=3).closed_code == 1008
+    c.delete(f"/rooms/{rid}", headers=tok(1))
+    assert rid not in wsmod.manager._allowed
+
+
+def test_owner_delete_still_removes_room(env):
+    """방장이 삭제하면 그때만 목록에서 사라지고 입장도 막힌다"""
+    c, *_ = env
+    rid = mkroom(c).json()["data"]["room_id"]
+    assert c.delete(f"/rooms/{rid}", headers=tok(1)).status_code == 204
+    assert rid not in _listed_ids(c)
+    assert c.post(f"/rooms/{rid}/join", headers=tok(2)).status_code == 404
+
+
+def test_restart_keeps_rooms_active(monkeypatch):
+    """서버 재시작(lifespan)은 참여 인원만 0으로 되돌리고 방을 비활성화하지 않는다 (예전엔 배포 때마다 모든 방이 사라짐)"""
+    from app import main as mainmod
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    Local = sessionmaker(bind=engine)
+    with Local() as db:
+        db.add(Room(owner_id=1, name="kept", is_private=False, password_hash=None, participant_count=3, is_active=True))
+        db.commit()
+    monkeypatch.setattr(mainmod, "engine", engine)
+
+    async def run():
+        async with mainmod.lifespan(app):
+            pass
+
+    asyncio.run(run())
+    with Local() as db:
+        room = db.query(Room).filter(Room.name == "kept").one()
+        assert room.is_active is True
+        assert room.participant_count == 0

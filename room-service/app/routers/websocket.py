@@ -1,4 +1,3 @@
-import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, Query
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
@@ -14,7 +13,6 @@ router = APIRouter()
 user_connections: Dict[int, List[WebSocket]] = {}
 
 
-GRACE_SECONDS = 20
 MAX_PARTICIPANTS = 9
 MAX_MESSAGE_LEN = 2000
 
@@ -156,14 +154,5 @@ async def websocket_endpoint(
             "room_id": room_id,
             "user_id": user_id,
         })
-        if manager.is_empty(room_id):
-            await asyncio.sleep(GRACE_SECONDS)
-            if manager.is_empty(room_id):
-                room = await run_in_threadpool(repo.get_by_id, room_id)
-                if room:
-                    await run_in_threadpool(repo.deactivate, room)
-                manager.forget_room(room_id)
-                await manager.broadcast(room_id, {
-                    "type": "room:deleted",
-                    "room_id": room_id,
-                })
+        # 방이 비어도 닫지 않는다 — 방장이 DELETE /rooms/{id} 할 때까지 유지.
+        # 비공개 방 입장 허가도 남겨 둔다(혼자 있다가 새로고침해도 다시 접속할 수 있게). 허가는 방 삭제 때 정리한다.

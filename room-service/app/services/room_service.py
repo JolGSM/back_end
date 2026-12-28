@@ -170,3 +170,4 @@ class RoomService:
             raise RoomForbidden()
         await manager.broadcast(room_id, {"type": "room:deleted", "room_id": room_id})
         self.repo.delete(room)
+        manager.forget_room(room_id)

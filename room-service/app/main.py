@@ -15,9 +15,10 @@ from app.routers.websocket import router as ws_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    # 재시작 시 모든 WS 연결이 끊기므로 participant_count를 0으로 초기화
+    # 재시작 시 모든 WS 연결이 끊기므로 participant_count만 0으로 초기화
+    # (is_active는 건드리지 않음 — 예전에는 배포·재시작 때마다 모든 방이 비활성화되어 사라졌음)
     with DBSession(engine) as db:
-        db.query(Room).update({"participant_count": 0, "is_active": False})
+        db.query(Room).update({"participant_count": 0})
         db.commit()
     yield
 
